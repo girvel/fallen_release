@@ -474,32 +474,14 @@ hot_reload.update = function()
 
   if are_images_changed then
     local ui = require("engine.tech.ui")
-    hot_reload.is_reloading = true
 
     --- @diagnostic disable-next-line:undefined-field
     Table.clear(love.graphics.newImageCache)
     ui.reset_caches()
     Log.info("Reloaded images")
-    for modpath, prev_mod in pairs(marked_as_containing_assets) do
-      package.loaded[modpath] = nil
-      local ok, res = pcall(require, modpath)
-      if ok then
-        Log.info("Reloaded %s", modpath)
-        Table.clear(prev_mod)
-        for k, v in pairs(res) do
-          prev_mod[k] = v
-        end
-      else
-        Log.error("Error reloading %s: %s", modpath, res)
-      end
-      package.loaded[modpath] = prev_mod
-    end
-    hot_reload.is_reloading = false
   end
 
   if are_modules_changed then
-    hot_reload.is_reloading = true
-
     for prev_mod, params in pairs(contained) do
       if changed_modules[Common.posix_path(params.modpath)] then
         package.loaded[params.modpath] = nil
@@ -519,7 +501,11 @@ hot_reload.update = function()
     for modpath, prev_mod in pairs(marked) do
       if changed_modules[Common.posix_path(modpath)] then
         package.loaded[modpath] = nil
+
+        hot_reload.is_reloading = true
         local ok, res = pcall(require, modpath)
+        hot_reload.is_reloading = false
+
         if ok then
           Log.info("Reloaded %s", modpath)
           Table.clear(prev_mod)
@@ -532,8 +518,33 @@ hot_reload.update = function()
         package.loaded[modpath] = prev_mod
       end
     end
+  end
 
-    hot_reload.is_reloading = false
+  if are_images_changed or are_modules_changed then
+    for modpath, prev_mod in pairs(marked_as_containing_assets) do
+      if not are_images_changed and not changed_modules[Common.posix_path(modpath)] then
+        goto continue
+      end
+
+      package.loaded[modpath] = nil
+
+      hot_reload.is_reloading = true
+      local ok, res = pcall(require, modpath)
+      hot_reload.is_reloading = false
+
+      if ok then
+        Log.info("Reloaded %s", modpath)
+        Table.clear(prev_mod)
+        for k, v in pairs(res) do
+          prev_mod[k] = v
+        end
+      else
+        Log.error("Error reloading %s: %s", modpath, res)
+      end
+      package.loaded[modpath] = prev_mod
+      ::continue::
+    end
+
   end
 end
 
