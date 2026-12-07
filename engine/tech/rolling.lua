@@ -356,11 +356,10 @@ local collision_callback = ffi.cast("void (*)(void *, dGeomID, dGeomID)", functi
   end
 end)
 
-local update_physics = function(die, dt)
+local update_physics = function(dt)
   ode.dSpaceCollide(space, nil, collision_callback)
   ode.dWorldStep(world, dt)
   ode.dJointGroupEmpty(contact_group)
-  return ode.dBodyGetPosition(die.body), ode.dBodyGetRotation(die.body)
 end
 
 local update_graphics = function(pos, model, canvas_pair, mesh)
@@ -400,7 +399,7 @@ rolling.can_handle = function(this_roll)
     if part.sides_n > 1 then table.insert(dice, part) end
   end
 
-  if #dice ~= 1 then return false end
+  if #dice ~= 1 or #this_roll.reroll ~= 0 then return false end
 
   local die = dice[1]
   if die.dice_n ~= 1 or die.sides_n ~= 20 or die.advantage ~= 0 then return false end
@@ -412,14 +411,6 @@ end
 --- @param this_roll d.roll
 --- @return integer
 rolling.make = function(this_roll)
-  do
-    -- assert(#this_roll.parts == 1)
-    -- assert(#this_roll.reroll == 0)
-    -- local die = this_roll.dice[1]
-    -- assert(die.sides_n == 20)
-    -- assert(die.advantage == 0)
-  end
-
   local die = add_d20()
   local w, h = love.graphics.getDimensions()
   ode.dCreatePlane(space, 1, 0, 0, 0)
@@ -444,7 +435,9 @@ rolling.make = function(this_roll)
   while true do
     local dt = coroutine.yield()
 
-    pos, rot = update_physics(die, dt)
+    update_physics(dt)
+    pos = ode.dBodyGetPosition(die.body)
+    rot = ode.dBodyGetRotation(die.body)
 
     model[1] = rot[0]
     model[2] = rot[1]
