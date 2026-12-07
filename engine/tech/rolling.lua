@@ -116,7 +116,12 @@ rolling.init = function()
   contact_group = ode.dJointGroupCreate(0)
   ode.dCreatePlane(space, 0, 0, 1, 0)
 
-  shader = love.graphics.newShader [[
+  local vec4 = function(hexstr)
+    local v = Vector.hex(hexstr)
+    return ("vec4(%.2f, %.2f, %.2f, %.2f)"):format(v.r, v.g, v.b, v.a or 1)
+  end
+
+  local shader_code = ([[
     #if defined(GL_ES) && __VERSION__ < 300
       #extension GL_OES_standard_derivatives : enable
     #endif
@@ -148,7 +153,7 @@ rolling.init = function()
       vec3 pixel_thickness = fwidth(v_barycentric);
       const vec4 number_color = vec4(.93, .93, .93, 1);
 
-      if (any(lessThan(v_barycentric, pixel_thickness / 2))) return vec4(.9, .9, .9, 1);
+      if (any(lessThan(v_barycentric, pixel_thickness / 2))) return %COLOR_LINE%;
       if (abs(v_is_highlighted - 1.) <= 0.45) {
         vec3 v = distance(number_color, it) <= .01 ? vec3(.97, .90, .70) : it.rgb;
         const vec3 luminance_factor = vec3(0.2126, 0.7152, 0.0722);
@@ -159,7 +164,9 @@ rolling.init = function()
       return it;
     }
     #endif
-  ]]
+  ]])
+    :gsub("%%COLOR_LINE%%", vec4("#ededed"))
+  shader = love.graphics.newShader(shader_code)
 
   local w = canvas_size
   local h = canvas_size
@@ -492,6 +499,6 @@ end
 
 jit.off(rolling.make)
 
-hot_reload.mark(rolling, ...)
+hot_reload.mark_as_containing_assets(rolling, ...)
 Ldump.mark(rolling, {}, ...)
 return rolling
