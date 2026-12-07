@@ -1,3 +1,4 @@
+local ui = require("engine.tech.ui")
 local hot_reload = require("engine.tech.hot_reload")
 local ffi_fix = require("engine.tech.ffi_fix")
 local ffi = require("ffi")
@@ -378,6 +379,11 @@ local update_graphics = function(pos, model, canvas_pair, mesh)
   love.graphics.setShader(prev_shader)
   love.graphics.setCanvas(prev_canvas)
 
+  local prev_color = {love.graphics.getColor()}
+  love.graphics.setColor(0, 0, 0, .5)
+  love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+  love.graphics.setColor(prev_color)
+
   love.graphics.draw(
     canvas_pair[1],
     math.floor(pos[0] / physics_to_graphics_scale - die_r),
@@ -506,9 +512,29 @@ rolling.make = function(this_roll)
   end
 
   local result = face_i
+  local bonuses_to_display = {}
   for _, dice in ipairs(this_roll.parts) do
     if dice.sides_n == 1 then
       result = result + dice.dice_n
+      if dice.comment then
+        table.insert(bonuses_to_display, ("%+d: %s"):format(dice.dice_n, dice.comment))
+      else
+        table.insert(bonuses_to_display, ("%+d"):format(dice.dice_n))
+      end
+
+      t = love.timer.getTime()
+      while love.timer.getTime() - t < 3 do
+        update_graphics(pos, model, canvas_pair, die.mesh)
+        ui.start_frame(100, 100)
+        ui.start_font(40)
+          for _, bonus in ipairs(bonuses_to_display) do
+            ui.text(bonus)
+          end
+        ui.finish_font()
+        ui.finish_frame()
+
+        coroutine.yield()
+      end
     end
   end
   return result

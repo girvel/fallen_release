@@ -1,3 +1,4 @@
+local translation = require("engine.tech.translation")
 local xp = require("engine.mech.xp")
 local health = require "engine.mech.health"
 local abilities = require "engine.mech.abilities"
@@ -49,7 +50,7 @@ end
 --- | '"resources"'
 --- | '"max_hp"'
 --- | '"ability_score"'
---- | '"skill_score"'
+--- | '"skill_modifier"'
 --- | '"attack_roll"'
 --- | '"damage_roll"'
 --- | '"opportunity_attack_trigger"'
@@ -190,39 +191,37 @@ creature.methods.get_armor = function(self)
 end
 
 --- @param self entity
---- @param ability ability|skill
+--- @param ability_or_skill ability|skill
 --- @return number
-creature.methods.get_modifier = function(self, ability)
-  return abilities.get_modifier(self:get_score(ability))
+creature.methods.get_modifier = function(self, ability_or_skill)
+  local ability = assert(abilities.skill_bases[ability_or_skill] or ability_or_skill)
+  local score = self:get_score(ability)
+  local modifier = abilities.get_modifier(score)
+  return self:modify("modifier", modifier, ability_or_skill)
 end
 
 --- @param self entity
---- @param ability ability|skill
+--- @param ability ability
 --- @return number
 creature.methods.get_score = function(self, ability)
-  if abilities.set[ability] then
-    return self:modify(
-      "ability_score",
-      self.base_abilities[ability],
-      ability
-    )
-  elseif abilities.skill_bases[ability] then
-    return self:modify(
-      "skill_score",
-      self:get_score(abilities.skill_bases[ability]),
-      ability
-    )
-  else
-    Error("%s is not a skill nor an ability", ability)
-    return 0
-  end
+  return self:modify(
+    "ability_score",
+    self.base_abilities[ability],
+    ability
+  )
 end
 
 --- @param self entity
---- @param ability ability|skill
+--- @param ability_or_skill ability|skill
 --- @return d.roll
-creature.methods.get_roll = function(self, ability)
-  return D(20) + self:get_modifier(ability)
+creature.methods.get_roll = function(self, ability_or_skill)
+  local roll = D(20)
+  local base_ability = abilities.skill_bases[ability_or_skill]
+  roll:add_bonus(
+    self:get_modifier(base_ability),
+    translation.abilities[base_ability]
+  )
+  return self:modify("check_roll", roll, ability_or_skill)
 end
 
 local SUCCESS = sound.multiple("engine/assets/sounds/check_succeeded")

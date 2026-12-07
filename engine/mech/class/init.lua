@@ -50,19 +50,29 @@ class.hit_dice = Memoize(function(die, is_base)
   }, action.base)
 end)
 
---- @param skill skill
+--- @param prof_skill skill
 --- @return table
-class.skill_proficiency = Memoize(function(skill)
+class.skill_proficiency = Memoize(function(prof_skill)
   --- @cast skill string
   return {
-    name = translation.skills[skill]:utf_capitalize(),
-    codename = skill .. "_proficiency",
+    name = translation.skills[prof_skill]:utf_capitalize(),
+    codename = prof_skill.."_proficiency",
 
-    modify_skill_score = function(self, entity, score, this_skill)
-      if this_skill == skill then
-        score = score + xp.get_proficiency_bonus(entity.level)
+    modify_modifier = function(self, entity, score, skill_or_ability)
+      if skill_or_ability == prof_skill then
+        return score + xp.get_proficiency_bonus(entity.level)
       end
       return score
+    end,
+
+    modify_check_roll = function(self, entity, roll, skill_or_ability)
+      if skill_or_ability == prof_skill then
+        roll:add_bonus(
+          xp.get_proficiency_bonus(entity.level),
+          translation.skills[skill_or_ability].." (владение)"
+        )
+      end
+      return roll
     end,
   }
 end)
