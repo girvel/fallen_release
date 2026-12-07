@@ -1,96 +1,98 @@
-local async = require("engine.tech.async")
+local hot_reload = require("engine.tech.hot_reload")
 local ffi_fix = require("engine.tech.ffi_fix")
 local ffi = require("ffi")
 local rolling = {}
 
-ffi.cdef [[
-  typedef float dReal;
-  typedef void* dWorldID;
-  typedef void* dSpaceID;
-  typedef void* dBodyID;
-  typedef void* dGeomID;
-  typedef void* dJointGroupID;
-  typedef void* dJointID;
-  typedef void* dTriMeshDataID;
+hot_reload.once(function()
+  ffi.cdef [[
+    typedef float dReal;
+    typedef void* dWorldID;
+    typedef void* dSpaceID;
+    typedef void* dBodyID;
+    typedef void* dGeomID;
+    typedef void* dJointGroupID;
+    typedef void* dJointID;
+    typedef void* dTriMeshDataID;
 
-  // Structs required for creating the temporary Contact Joints
-  typedef struct dMass {
-    dReal mass;
-    dReal c[4];
-    dReal I[12];
-  } dMass;
+    // Structs required for creating the temporary Contact Joints
+    typedef struct dMass {
+      dReal mass;
+      dReal c[4];
+      dReal I[12];
+    } dMass;
 
-  typedef struct dSurfaceParameters {
-    int mode;
-    dReal mu, mu2, rho, rho2, rhoN;
-    dReal bounce, bounce_vel;
-    dReal soft_erp, soft_cfm;
-    dReal motion1, motion2, motionN;
-    dReal slip1, slip2;
-  } dSurfaceParameters;
+    typedef struct dSurfaceParameters {
+      int mode;
+      dReal mu, mu2, rho, rho2, rhoN;
+      dReal bounce, bounce_vel;
+      dReal soft_erp, soft_cfm;
+      dReal motion1, motion2, motionN;
+      dReal slip1, slip2;
+    } dSurfaceParameters;
 
-  typedef struct dContactGeom {
-    dGeomID g1, g2;
-    int side1, side2;
-    dReal pos[4];
-    dReal normal[4];
-    dReal depth;
-  } dContactGeom;
+    typedef struct dContactGeom {
+      dGeomID g1, g2;
+      int side1, side2;
+      dReal pos[4];
+      dReal normal[4];
+      dReal depth;
+    } dContactGeom;
 
-  typedef struct dContact {
-    dSurfaceParameters surface;
-    dContactGeom geom;
-    dReal fdir1[3];
-  } dContact;
+    typedef struct dContact {
+      dSurfaceParameters surface;
+      dContactGeom geom;
+      dReal fdir1[3];
+    } dContact;
 
-  // Core API
-  void dInitODE();
-  void dCloseODE();
-  dWorldID dWorldCreate();
-  void dWorldDestroy(dWorldID world);
-  void dWorldSetGravity(dWorldID, dReal x, dReal y, dReal z);
-  void dWorldQuickStep(dWorldID, dReal stepsize);
-  void dWorldStep(dWorldID world, dReal stepsize);
+    // Core API
+    void dInitODE();
+    void dCloseODE();
+    dWorldID dWorldCreate();
+    void dWorldDestroy(dWorldID world);
+    void dWorldSetGravity(dWorldID, dReal x, dReal y, dReal z);
+    void dWorldQuickStep(dWorldID, dReal stepsize);
+    void dWorldStep(dWorldID world, dReal stepsize);
 
-  // Spaces and Geoms (Collision)
-  dSpaceID dHashSpaceCreate(dSpaceID space);
-  void dSpaceDestroy(dSpaceID);
-  dGeomID dCreatePlane(dSpaceID space, dReal a, dReal b, dReal c, dReal d);
-  dGeomID dCreateSphere(dSpaceID space, dReal radius);
-  void dSpaceCollide(dSpaceID space, void *data, void (*callback)(void *data, dGeomID o1, dGeomID o2));
+    // Spaces and Geoms (Collision)
+    dSpaceID dHashSpaceCreate(dSpaceID space);
+    void dSpaceDestroy(dSpaceID);
+    dGeomID dCreatePlane(dSpaceID space, dReal a, dReal b, dReal c, dReal d);
+    dGeomID dCreateSphere(dSpaceID space, dReal radius);
+    void dSpaceCollide(dSpaceID space, void *data, void (*callback)(void *data, dGeomID o1, dGeomID o2));
 
-  // Bodies (Physics)
-  dBodyID dBodyCreate(dWorldID);
-  void dGeomSetBody(dGeomID geom, dBodyID body);
-  void dBodySetPosition(dBodyID, dReal x, dReal y, dReal z);
-  void dBodySetLinearVel(dBodyID, dReal x, dReal y, dReal z);
-  const dReal *dBodyGetPosition(dBodyID);
-  const dReal *dBodyGetRotation(dBodyID);
-  const dReal *dBodyGetLinearVel(dBodyID);
-  const dReal *dBodyGetAngularVel(dBodyID);
-  
-  // Mass
-  void dMassSetSphereTotal(dMass*, dReal total_mass, dReal radius);
-  void dBodySetMass(dBodyID, const dMass* mass);
+    // Bodies (Physics)
+    dBodyID dBodyCreate(dWorldID);
+    void dGeomSetBody(dGeomID geom, dBodyID body);
+    void dBodySetPosition(dBodyID, dReal x, dReal y, dReal z);
+    void dBodySetLinearVel(dBodyID, dReal x, dReal y, dReal z);
+    const dReal *dBodyGetPosition(dBodyID);
+    const dReal *dBodyGetRotation(dBodyID);
+    const dReal *dBodyGetLinearVel(dBodyID);
+    const dReal *dBodyGetAngularVel(dBodyID);
+    
+    // Mass
+    void dMassSetSphereTotal(dMass*, dReal total_mass, dReal radius);
+    void dBodySetMass(dBodyID, const dMass* mass);
 
-  // Joints
-  dJointGroupID dJointGroupCreate(int max_size);
-  void dJointGroupDestroy(dJointGroupID);
-  void dJointGroupEmpty(dJointGroupID);
-  int dCollide(dGeomID o1, dGeomID o2, int flags, dContactGeom *contact, int skip);
-  dJointID dJointCreateContact(dWorldID, dJointGroupID, const dContact*);
-  void dJointAttach(dJointID, dBodyID body1, dBodyID body2);
-  
-  dBodyID dGeomGetBody(dGeomID geom);
-  dTriMeshDataID dGeomTriMeshDataCreate();
-  void dGeomTriMeshDataBuildSingle(dTriMeshDataID g, 
-                                   const void* Vertices, int VertexStride, int VertexCount, 
-                                   const void* Indices, int IndexCount, int TriStride);
-  dGeomID dCreateTriMesh(dSpaceID space, dTriMeshDataID Data,
-                         void* Callback, void* ArrayCallback, void* RayCallback);
-  void dGeomTriMeshDataPreprocess(dTriMeshDataID g);
-  int dGeomTriMeshGetTriangleCount(dGeomID);
-]]
+    // Joints
+    dJointGroupID dJointGroupCreate(int max_size);
+    void dJointGroupDestroy(dJointGroupID);
+    void dJointGroupEmpty(dJointGroupID);
+    int dCollide(dGeomID o1, dGeomID o2, int flags, dContactGeom *contact, int skip);
+    dJointID dJointCreateContact(dWorldID, dJointGroupID, const dContact*);
+    void dJointAttach(dJointID, dBodyID body1, dBodyID body2);
+    
+    dBodyID dGeomGetBody(dGeomID geom);
+    dTriMeshDataID dGeomTriMeshDataCreate();
+    void dGeomTriMeshDataBuildSingle(dTriMeshDataID g, 
+                                     const void* Vertices, int VertexStride, int VertexCount, 
+                                     const void* Indices, int IndexCount, int TriStride);
+    dGeomID dCreateTriMesh(dSpaceID space, dTriMeshDataID Data,
+                           void* Callback, void* ArrayCallback, void* RayCallback);
+    void dGeomTriMeshDataPreprocess(dTriMeshDataID g);
+    int dGeomTriMeshGetTriangleCount(dGeomID);
+  ]]
+end, ...)
 
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
@@ -184,6 +186,8 @@ rolling.init = function()
   shader:send("view", "row", view)
   shader:send("highlighted_face", 0)
 end
+
+if hot_reload.is_reloading then rolling.init() end
 
 local f = (1 + math.sqrt(5)) / 2  -- Golden ratio
 local d20 = {
@@ -488,5 +492,6 @@ end
 
 jit.off(rolling.make)
 
+hot_reload.mark(rolling, ...)
 Ldump.mark(rolling, {}, ...)
 return rolling

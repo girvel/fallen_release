@@ -85,6 +85,11 @@ init_debug = function()
     State.player.xp = xp.for_level[4]
     Kernel.gui:open_menu("creator")
     Kernel.gui._mode:submit()
+
+    while true do
+      api.ability_check("acrobatics", 12)
+      async.sleep(1)
+    end
   end)
 end
 

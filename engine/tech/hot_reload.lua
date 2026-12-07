@@ -537,6 +537,16 @@ hot_reload.update = function()
   end
 end
 
+local once_was_called = {}
+
+--- @param f fun()
+--- @param modpath string
+hot_reload.once = function(f, modpath)
+  if once_was_called[modpath] then return end
+  once_was_called[modpath] = true
+  f()
+end
+
 Ldump.mark(hot_reload, {
   update = {
     marked = {},
