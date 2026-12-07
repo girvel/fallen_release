@@ -665,11 +665,21 @@ api.unlock = function(entity)
   State.level.locked_entities[entity] = nil
 end
 
+--- Async when called from a coroutine
 --- @param to_check ability|skill
 --- @param dc integer difficulty class
 --- @return boolean
 api.ability_check = function(to_check, dc)
+  local degrade = function() return State.player:ability_check(to_check, dc) end
+
+  if Kernel.gui._mode.type ~= "game" then return degrade() end
+
+  local _, is_in_main_thread = coroutine.running()
+  if is_in_main_thread then return degrade() end
+
   local roll = State.player:get_roll(to_check)
+  if not rolling.can_handle(roll) then return degrade() end
+
   while State.model.roll_co do coroutine.yield() end
 
   local value

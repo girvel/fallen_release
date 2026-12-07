@@ -385,6 +385,23 @@ local update_graphics = function(pos, model, canvas_pair, mesh)
   )
 end
 
+--- @param this_roll d.roll
+--- @return boolean
+rolling.can_handle = function(this_roll)
+  --- @type d.dice[]
+  local dice = {}
+  for _, part in ipairs(this_roll.parts) do
+    if part.sides_n > 1 then table.insert(dice, part) end
+  end
+
+  if #dice ~= 1 then return false end
+
+  local die = dice[1]
+  if die.dice_n ~= 1 or die.sides_n ~= 20 or die.advantage ~= 0 then return false end
+
+  return true
+end
+
 --- @async
 --- @param this_roll d.roll
 --- @return integer
