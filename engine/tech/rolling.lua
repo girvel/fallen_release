@@ -98,6 +98,19 @@ hot_reload.once(function()
   ]]
 end, ...)
 
+--- @class rolling.die
+--- @field mesh love.Mesh
+--- @field model number[]
+--- @field pos number[]
+--- @field rot number[]
+--- @field body userdata
+--- @field geom userdata
+--- @field tri_data userdata
+
+--- @class rolling.scene
+--- @field dice rolling.die[]
+--- @field canvas_pair {[1]: love.Canvas, depthstencil: love.Canvas}
+
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
 
@@ -317,12 +330,6 @@ local default_mesh_format = {
   {"FaceI", "float", 1},
 }
 
---- @class rolling.die
---- @field mesh love.Mesh
---- @field body userdata
---- @field geom userdata
---- @field tri_data userdata
-
 --- @return rolling.die
 local add_d20 = function()
   local mesh = love.graphics.newMesh(default_mesh_format, d20.mesh_vertices, "triangles", "static")
@@ -349,6 +356,15 @@ local add_d20 = function()
     body = body,
     geom = die_geom,
     tri_data = tri_data,
+
+    model = {
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, 0, 1,
+    },
+    rot = {0, 0, 0},
+    pos = {0, 0, 0},
   }
 end
 
@@ -379,38 +395,59 @@ local collision_callback = ffi.cast("void (*)(void *, dGeomID, dGeomID)", functi
   end
 end)
 
-local update_physics = function(dt)
+--- @param scene rolling.scene
+--- @param dt number
+local update_physics = function(scene, dt)
   ode.dSpaceCollide(space, nil, collision_callback)
   ode.dWorldStep(world, dt)
   ode.dJointGroupEmpty(contact_group)
+
+  for _, die in ipairs(scene.dice) do
+    die.pos = ode.dBodyGetPosition(die.body)
+    die.rot = ode.dBodyGetRotation(die.body)
+
+    die.model[1] = die.rot[0]
+    die.model[2] = die.rot[1]
+    die.model[3] = die.rot[2]
+
+    die.model[5] = die.rot[4]
+    die.model[6] = die.rot[5]
+    die.model[7] = die.rot[6]
+
+    die.model[9] = die.rot[8]
+    die.model[10] = die.rot[9]
+    die.model[11] = die.rot[10]
+  end
 end
 
-local update_graphics = function(pos, model, canvas_pair, mesh)
+--- @param scene rolling.scene
+local update_graphics = function(scene)
   local prev_shader = love.graphics.getShader()
   love.graphics.setShader(shader)
-  love.graphics.setDepthMode("less", true)
-  shader:send("model", "row", model)
-
   local prev_canvas = love.graphics.getCanvas()
-  love.graphics.setCanvas(canvas_pair)
-  love.graphics.clear()
+  love.graphics.setCanvas(scene.canvas_pair)
+  love.graphics.setDepthMode("less", true)
 
-  love.graphics.draw(mesh)
+  for _, die in ipairs(scene.dice) do
+    shader:send("model", "row", die.model)
+    love.graphics.clear()
+    love.graphics.draw(die.mesh)
 
-  love.graphics.setDepthMode("always", false)
-  love.graphics.setShader(prev_shader)
-  love.graphics.setCanvas(prev_canvas)
+    love.graphics.setDepthMode("always", false)
+    love.graphics.setShader(prev_shader)
+    love.graphics.setCanvas(prev_canvas)
 
-  local prev_color = {love.graphics.getColor()}
-  love.graphics.setColor(0, 0, 0, .5)
-  love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
-  love.graphics.setColor(prev_color)
+    local prev_color = {love.graphics.getColor()}
+    love.graphics.setColor(0, 0, 0, .5)
+    love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+    love.graphics.setColor(prev_color)
 
-  love.graphics.draw(
-    canvas_pair[1],
-    math.floor(pos[0] / physics_to_graphics_scale - die_r),
-    math.floor(pos[1] / physics_to_graphics_scale - die_r)
-  )
+    love.graphics.draw(
+      scene.canvas_pair[1],
+      math.floor(die.pos[0] / physics_to_graphics_scale - die_r),
+      math.floor(die.pos[1] / physics_to_graphics_scale - die_r)
+    )
+  end
 end
 
 --- @param this_roll d.roll
@@ -435,46 +472,26 @@ end
 --- @return integer
 rolling.make = function(this_roll)
   local die = add_d20()
+  local die_canvas = love.graphics.newCanvas(canvas_size, canvas_size)
+  local depth_canvas = love.graphics.newCanvas(canvas_size, canvas_size,
+                                               {format = "depth16", readable = false})
+  --- @type rolling.scene
+  local scene = {
+    dice = {die},
+    canvas_pair = {die_canvas, depthstencil = depth_canvas},
+  }
+
   local w, h = love.graphics.getDimensions()
   ode.dCreatePlane(space, 1, 0, 0, 0)
   ode.dCreatePlane(space, -1, 0, 0, -w * physics_to_graphics_scale)
   ode.dCreatePlane(space, 0, 1, 0, 0)
   ode.dCreatePlane(space, 0, -1, 0, -h * physics_to_graphics_scale)
 
-  local model = {
-    1, 0, 0, 0,
-    0, 1, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 1,
-  }
-
-  local die_canvas = love.graphics.newCanvas(canvas_size, canvas_size)
-  local depth_canvas = love.graphics.newCanvas(canvas_size, canvas_size,
-                                               {format = "depth16", readable = false})
-  local canvas_pair = {die_canvas, depthstencil = depth_canvas}
-
-  local pos, rot
-
   while true do
     local dt = coroutine.yield()
 
-    update_physics(dt)
-    pos = ode.dBodyGetPosition(die.body)
-    rot = ode.dBodyGetRotation(die.body)
-
-    model[1] = rot[0]
-    model[2] = rot[1]
-    model[3] = rot[2]
-
-    model[5] = rot[4]
-    model[6] = rot[5]
-    model[7] = rot[6]
-
-    model[9] = rot[8]
-    model[10] = rot[9]
-    model[11] = rot[10]
-
-    update_graphics(pos, model, canvas_pair, die.mesh)
+    update_physics(scene, dt)
+    update_graphics(scene)
 
     local linear_v = ode.dBodyGetLinearVel(die.body)
     local angular_v = ode.dBodyGetAngularVel(die.body)
@@ -487,6 +504,7 @@ rolling.make = function(this_roll)
 
   local key_min = math.huge
   local face_i = 10
+  local rot = scene.dice[1].rot -- NEXT implement for multiple dice
   for i, face in ipairs(d20.faces) do
     local a = V(unpack(d20.vertices[face[1]]))
     local b = V(unpack(d20.vertices[face[2]]))
@@ -523,7 +541,7 @@ rolling.make = function(this_roll)
     local dt = love.timer.getTime() - t
     if dt >= duration then break end
     shader:send("highlighted_t", dt)
-    update_graphics(pos, model, canvas_pair, die.mesh)
+    update_graphics(scene)
     coroutine.yield()
   end
 
@@ -540,7 +558,7 @@ rolling.make = function(this_roll)
 
       t = love.timer.getTime()
       while love.timer.getTime() - t < 3 do
-        update_graphics(pos, model, canvas_pair, die.mesh)
+        update_graphics(scene)
         ui.start_frame(100, 100)
         ui.start_font(40)
           for _, bonus in ipairs(bonuses_to_display) do
