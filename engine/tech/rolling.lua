@@ -113,6 +113,7 @@ end, ...)
 --- @field dc integer
 --- @field to_check ability|skill
 --- @field current_value integer?
+--- @field bonuses string[]
 
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
@@ -442,6 +443,14 @@ local update_graphics = function(scene)
   ui.finish_alignment()
   ui.finish_frame()
 
+  ui.start_frame(100, 100)
+  ui.start_font(40)
+    for _, bonus in ipairs(scene.bonuses) do
+      ui.text(bonus)
+    end
+  ui.finish_font()
+  ui.finish_frame()
+
   local prev_shader = love.graphics.getShader()
   love.graphics.setShader(shader)
   local prev_canvas = love.graphics.getCanvas()
@@ -498,6 +507,7 @@ rolling.check = function(this_roll, to_check, dc)
     canvas_pair = {die_canvas, depthstencil = depth_canvas},
     to_check = to_check,
     dc = dc,
+    bonuses = {},
   }
 
   local w, h = love.graphics.getDimensions()
@@ -552,7 +562,9 @@ rolling.check = function(this_roll, to_check, dc)
     end
   end
 
-  local duration = 2.
+  scene.current_value = face_i
+
+  local duration = 1.
   shader:send("highlighted_face", face_i)
   shader:send("highlighted_duration", duration)
   local t = love.timer.getTime()
@@ -564,30 +576,18 @@ rolling.check = function(this_roll, to_check, dc)
     coroutine.yield()
   end
 
-  scene.current_value = face_i
-  local bonuses_to_display = {}
   for _, dice in ipairs(this_roll.parts) do
     if dice.sides_n == 1 then
       scene.current_value = scene.current_value + dice.dice_n
       if dice.comment then
-        table.insert(bonuses_to_display, ("%+d: %s"):format(dice.dice_n, dice.comment))
+        table.insert(scene.bonuses, ("%+d: %s"):format(dice.dice_n, dice.comment))
       else
-        table.insert(bonuses_to_display, ("%+d"):format(dice.dice_n))
+        table.insert(scene.bonuses, ("%+d"):format(dice.dice_n))
       end
 
-      -- NEXT bonuses to scene
-      -- NEXT delay between the roll result and first bonus
       t = love.timer.getTime()
-      while love.timer.getTime() - t < 3 do
+      while love.timer.getTime() - t < 1 do
         update_graphics(scene)
-        ui.start_frame(100, 100)
-        ui.start_font(40)
-          for _, bonus in ipairs(bonuses_to_display) do
-            ui.text(bonus)
-          end
-        ui.finish_font()
-        ui.finish_frame()
-
         coroutine.yield()
       end
     end
