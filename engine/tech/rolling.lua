@@ -110,6 +110,9 @@ end, ...)
 --- @class rolling.scene
 --- @field dice rolling.die[]
 --- @field canvas_pair {[1]: love.Canvas, depthstencil: love.Canvas}
+--- @field dc integer
+--- @field to_check ability|skill
+--- @field current_value integer?
 
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
@@ -422,6 +425,23 @@ end
 
 --- @param scene rolling.scene
 local update_graphics = function(scene)
+  local prev_color = {love.graphics.getColor()}
+  love.graphics.setColor(0, 0, 0, .5)
+  love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
+  love.graphics.setColor(prev_color)
+
+  ui.start_frame(0, 50)
+  ui.start_alignment("center")
+  ui.start_font(72)
+    if scene.current_value then
+      ui.text("%02d/%s", scene.current_value, scene.dc)
+    else
+      ui.text("??/%s", scene.dc)
+    end
+  ui.finish_font()
+  ui.finish_alignment()
+  ui.finish_frame()
+
   local prev_shader = love.graphics.getShader()
   love.graphics.setShader(shader)
   local prev_canvas = love.graphics.getCanvas()
@@ -436,11 +456,6 @@ local update_graphics = function(scene)
     love.graphics.setDepthMode("always", false)
     love.graphics.setShader(prev_shader)
     love.graphics.setCanvas(prev_canvas)
-
-    local prev_color = {love.graphics.getColor()}
-    love.graphics.setColor(0, 0, 0, .5)
-    love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
-    love.graphics.setColor(prev_color)
 
     love.graphics.draw(
       scene.canvas_pair[1],
@@ -469,8 +484,10 @@ end
 
 --- @async
 --- @param this_roll d.roll
---- @return integer
-rolling.make = function(this_roll)
+--- @param to_check ability|skill
+--- @param dc integer
+--- @return boolean
+rolling.check = function(this_roll, to_check, dc)
   local die = add_d20()
   local die_canvas = love.graphics.newCanvas(canvas_size, canvas_size)
   local depth_canvas = love.graphics.newCanvas(canvas_size, canvas_size,
@@ -479,6 +496,8 @@ rolling.make = function(this_roll)
   local scene = {
     dice = {die},
     canvas_pair = {die_canvas, depthstencil = depth_canvas},
+    to_check = to_check,
+    dc = dc,
   }
 
   local w, h = love.graphics.getDimensions()
@@ -533,7 +552,7 @@ rolling.make = function(this_roll)
     end
   end
 
-  local duration = 3.
+  local duration = 2.
   shader:send("highlighted_face", face_i)
   shader:send("highlighted_duration", duration)
   local t = love.timer.getTime()
@@ -545,17 +564,19 @@ rolling.make = function(this_roll)
     coroutine.yield()
   end
 
-  local result = face_i
+  scene.current_value = face_i
   local bonuses_to_display = {}
   for _, dice in ipairs(this_roll.parts) do
     if dice.sides_n == 1 then
-      result = result + dice.dice_n
+      scene.current_value = scene.current_value + dice.dice_n
       if dice.comment then
         table.insert(bonuses_to_display, ("%+d: %s"):format(dice.dice_n, dice.comment))
       else
         table.insert(bonuses_to_display, ("%+d"):format(dice.dice_n))
       end
 
+      -- NEXT bonuses to scene
+      -- NEXT delay between the roll result and first bonus
       t = love.timer.getTime()
       while love.timer.getTime() - t < 3 do
         update_graphics(scene)
@@ -572,11 +593,15 @@ rolling.make = function(this_roll)
     end
   end
 
+  local result = scene.current_value >= dc
+  Log.debug("%s %s/%s (%s) | Ability check",
+            to_check:utf_upper(), scene.current_value, dc, result and "+" or "-")
+
   remove_d(die)
   return result
 end
 
-jit.off(rolling.make)
+jit.off(rolling.check)
 
 hot_reload.mark_as_containing_assets(rolling, ...)
 Ldump.mark(rolling, {}, ...)

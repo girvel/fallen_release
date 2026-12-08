@@ -682,16 +682,13 @@ api.ability_check = function(to_check, dc)
 
   while State.model.roll_co do coroutine.yield() end
 
-  local value
+  local result
   State.model.roll_co = coroutine.create(function()
-    value = rolling.make(roll)
+    result = rolling.check(roll, to_check, dc)
   end)
 
-  while value == nil do coroutine.yield() end
-  local result = value >= dc
+  while result == nil do coroutine.yield() end
   if result then xp.reward(State.player, xp.check) end
-  Log.debug("%s %s/%s (%s) | Ability check",
-            to_check:utf_upper(), value, dc, result and "+" or "-")
   return result
 end
 
