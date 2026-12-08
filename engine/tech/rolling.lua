@@ -1,3 +1,4 @@
+local translation = require("engine.tech.translation")
 local ui = require("engine.tech.ui")
 local hot_reload = require("engine.tech.hot_reload")
 local ffi_fix = require("engine.tech.ffi_fix")
@@ -424,6 +425,8 @@ local update_physics = function(scene, dt)
   end
 end
 
+-- local last_displayed_value
+
 --- @param scene rolling.scene
 local update_graphics = function(scene)
   local prev_color = {love.graphics.getColor()}
@@ -433,22 +436,19 @@ local update_graphics = function(scene)
 
   ui.start_frame(0, 50)
   ui.start_alignment("center")
-  ui.start_font(72)
-    if scene.current_value then
-      ui.text("%02d/%s", scene.current_value, scene.dc)
-    else
-      ui.text("??/%s", scene.dc)
-    end
-  ui.finish_font()
+    ui.start_font(64)
+      local skill_name = translation.skills[scene.to_check] or translation.abilities[scene.to_check]
+      ui.text(skill_name:utf_capitalize())
+    ui.finish_font()
+    ui.offset(0, 40)
+    ui.start_font(100)
+      if scene.current_value then
+        ui.text("%02d/%s", scene.current_value, scene.dc)
+      else
+        ui.text(scene.dc)
+      end
+    ui.finish_font()
   ui.finish_alignment()
-  ui.finish_frame()
-
-  ui.start_frame(100, 100)
-  ui.start_font(40)
-    for _, bonus in ipairs(scene.bonuses) do
-      ui.text(bonus)
-    end
-  ui.finish_font()
   ui.finish_frame()
 
   local prev_shader = love.graphics.getShader()
@@ -472,6 +472,16 @@ local update_graphics = function(scene)
       math.floor(die.pos[1] / physics_to_graphics_scale - die_r)
     )
   end
+
+  ui.start_frame(100, 500)
+  ui.start_font(40)
+    for _, bonus in ipairs(scene.bonuses) do
+      ui.text(bonus)
+    end
+  ui.finish_font()
+  ui.finish_frame()
+
+  -- last_displayed_value = scene.current_value
 end
 
 --- @param this_roll d.roll
@@ -515,6 +525,8 @@ rolling.check = function(this_roll, to_check, dc)
   ode.dCreatePlane(space, -1, 0, 0, -w * physics_to_graphics_scale)
   ode.dCreatePlane(space, 0, 1, 0, 0)
   ode.dCreatePlane(space, 0, -1, 0, -h * physics_to_graphics_scale)
+
+  scene.current_value = 0
 
   while true do
     local dt = coroutine.yield()
