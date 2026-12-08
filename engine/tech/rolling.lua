@@ -60,6 +60,7 @@ hot_reload.once(function()
     dGeomID dCreatePlane(dSpaceID space, dReal a, dReal b, dReal c, dReal d);
     dGeomID dCreateSphere(dSpaceID space, dReal radius);
     void dSpaceCollide(dSpaceID space, void *data, void (*callback)(void *data, dGeomID o1, dGeomID o2));
+    void dGeomDestroy(dGeomID);
 
     // Bodies (Physics)
     dBodyID dBodyCreate(dWorldID);
@@ -70,6 +71,7 @@ hot_reload.once(function()
     const dReal *dBodyGetRotation(dBodyID);
     const dReal *dBodyGetLinearVel(dBodyID);
     const dReal *dBodyGetAngularVel(dBodyID);
+    void dBodyDestroy(dBodyID);
     
     // Mass
     void dMassSetSphereTotal(dMass*, dReal total_mass, dReal radius);
@@ -92,6 +94,7 @@ hot_reload.once(function()
                            void* Callback, void* ArrayCallback, void* RayCallback);
     void dGeomTriMeshDataPreprocess(dTriMeshDataID g);
     int dGeomTriMeshGetTriangleCount(dGeomID);
+    void dGeomTriMeshDataDestroy(dTriMeshDataID);
   ]]
 end, ...)
 
@@ -314,6 +317,13 @@ local default_mesh_format = {
   {"FaceI", "float", 1},
 }
 
+--- @class rolling.die
+--- @field mesh love.Mesh
+--- @field body userdata
+--- @field geom userdata
+--- @field tri_data userdata
+
+--- @return rolling.die
 local add_d20 = function()
   local mesh = love.graphics.newMesh(default_mesh_format, d20.mesh_vertices, "triangles", "static")
   mesh:setTexture(d20.texture)
@@ -337,7 +347,20 @@ local add_d20 = function()
   return {
     mesh = mesh,
     body = body,
+    geom = die_geom,
+    tri_data = tri_data,
   }
+end
+
+--- @param die rolling.die
+local remove_d = function(die)
+  ode.dBodyDestroy(die.body)
+  ode.dGeomDestroy(die.geom)
+  ode.dGeomTriMeshDataDestroy(die.tri_data)
+
+  die.body = nil
+  die.geom = nil
+  die.tri_data = nil
 end
 
 local collision_callback = ffi.cast("void (*)(void *, dGeomID, dGeomID)", function(data, a, b)
@@ -530,6 +553,8 @@ rolling.make = function(this_roll)
       end
     end
   end
+
+  remove_d(die)
   return result
 end
 
