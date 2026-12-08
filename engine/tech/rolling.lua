@@ -426,11 +426,12 @@ local update_physics = function(scene, dt)
   end
 end
 
-local value_prev, value_animation
+local value_prev, value_animation_t0
+
+local POP_DURATION = .5
 
 --- @param scene rolling.scene
---- @param dt number
-local update_graphics = function(scene, dt)
+local update_graphics = function(scene)
   local prev_color = {love.graphics.getColor()}
   love.graphics.setColor(0, 0, 0, .5)
   love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
@@ -458,13 +459,15 @@ local update_graphics = function(scene, dt)
   if scene.current_value then
     ui.start_frame(-170, 145, nil, 100)
     ui.start_alignment("center", "center")
+      local rt
       if value_prev ~= scene.current_value then
-        value_animation = 1
+        value_animation_t0 = love.timer.getTime()
       end
 
       local font_size = 100
-      if value_animation then
-        font_size = font_size + value_animation * 50
+      if value_animation_t0 then
+        rt = love.timer.getTime() - value_animation_t0
+        font_size = font_size + (1 - rt / POP_DURATION) * 50
       end
 
       ui.start_color(colors.yellow)
@@ -473,11 +476,8 @@ local update_graphics = function(scene, dt)
       ui.finish_font()
       ui.finish_color()
 
-      if value_animation then
-        value_animation = value_animation - dt * 2
-        if value_animation <= 0 then
-          value_animation = nil
-        end
+      if value_animation_t0 and rt >= POP_DURATION then
+        value_animation_t0 = nil
       end
     ui.finish_alignment()
     ui.finish_frame()
@@ -564,7 +564,7 @@ rolling.check = function(this_roll, to_check, dc)
     local dt = coroutine.yield()
 
     update_physics(scene, dt)
-    update_graphics(scene, dt)
+    update_graphics(scene)
 
     local linear_v = ode.dBodyGetLinearVel(die.body)
     local angular_v = ode.dBodyGetAngularVel(die.body)
@@ -617,8 +617,8 @@ rolling.check = function(this_roll, to_check, dc)
     if elapsed >= duration then break end
     shader:send("highlighted_t", elapsed)
 
-    local dt = coroutine.yield()
-    update_graphics(scene, dt)
+    coroutine.yield()
+    update_graphics(scene)
   end
 
   for _, dice in ipairs(this_roll.parts) do
@@ -632,8 +632,8 @@ rolling.check = function(this_roll, to_check, dc)
 
       t = love.timer.getTime()
       while love.timer.getTime() - t < 1 do
-        local dt = coroutine.yield()
-        update_graphics(scene, dt)
+        coroutine.yield()
+        update_graphics(scene)
       end
     end
   end
