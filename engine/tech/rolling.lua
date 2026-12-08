@@ -1,3 +1,4 @@
+local colors = require("engine.tech.colors")
 local translation = require("engine.tech.translation")
 local ui = require("engine.tech.ui")
 local hot_reload = require("engine.tech.hot_reload")
@@ -425,31 +426,62 @@ local update_physics = function(scene, dt)
   end
 end
 
--- local last_displayed_value
+local value_prev, value_animation
 
 --- @param scene rolling.scene
-local update_graphics = function(scene)
+--- @param dt number
+local update_graphics = function(scene, dt)
   local prev_color = {love.graphics.getColor()}
   love.graphics.setColor(0, 0, 0, .5)
   love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
   love.graphics.setColor(prev_color)
 
-  ui.start_frame(0, 50)
   ui.start_alignment("center")
-    ui.start_font(64)
-      local skill_name = translation.skills[scene.to_check] or translation.abilities[scene.to_check]
-      ui.text(skill_name:utf_capitalize())
-    ui.finish_font()
-    ui.offset(0, 40)
-    ui.start_font(100)
-      if scene.current_value then
-        ui.text("%02d/%s", scene.current_value, scene.dc)
-      else
-        ui.text(scene.dc)
-      end
-    ui.finish_font()
+    ui.start_frame(0, 50)
+      ui.start_font(64)
+        local skill_name = translation.skills[scene.to_check] or translation.abilities[scene.to_check]
+        ui.text(skill_name:utf_capitalize())
+      ui.finish_font()
+
+      ui.offset(0, 40)
+
+      ui.start_font(100)
+        if scene.current_value then
+          ui.text("  /%s", scene.dc)
+        else
+          ui.text(scene.dc)
+        end
+      ui.finish_font()
+    ui.finish_frame()
   ui.finish_alignment()
-  ui.finish_frame()
+
+  if scene.current_value then
+    ui.start_frame(-170, 145, nil, 100)
+    ui.start_alignment("center", "center")
+      if value_prev ~= scene.current_value then
+        value_animation = 1
+      end
+
+      local font_size = 100
+      if value_animation then
+        font_size = font_size + value_animation * 50
+      end
+
+      ui.start_color(colors.yellow)
+      ui.start_font(font_size)
+        ui.text("%02d", scene.current_value)
+      ui.finish_font()
+      ui.finish_color()
+
+      if value_animation then
+        value_animation = value_animation - dt * 2
+        if value_animation <= 0 then
+          value_animation = nil
+        end
+      end
+    ui.finish_alignment()
+    ui.finish_frame()
+  end
 
   local prev_shader = love.graphics.getShader()
   love.graphics.setShader(shader)
@@ -481,7 +513,7 @@ local update_graphics = function(scene)
   ui.finish_font()
   ui.finish_frame()
 
-  -- last_displayed_value = scene.current_value
+  value_prev = scene.current_value
 end
 
 --- @param this_roll d.roll
@@ -532,7 +564,7 @@ rolling.check = function(this_roll, to_check, dc)
     local dt = coroutine.yield()
 
     update_physics(scene, dt)
-    update_graphics(scene)
+    update_graphics(scene, dt)
 
     local linear_v = ode.dBodyGetLinearVel(die.body)
     local angular_v = ode.dBodyGetAngularVel(die.body)
@@ -581,11 +613,12 @@ rolling.check = function(this_roll, to_check, dc)
   shader:send("highlighted_duration", duration)
   local t = love.timer.getTime()
   while true do
-    local dt = love.timer.getTime() - t
-    if dt >= duration then break end
-    shader:send("highlighted_t", dt)
-    update_graphics(scene)
-    coroutine.yield()
+    local elapsed = love.timer.getTime() - t
+    if elapsed >= duration then break end
+    shader:send("highlighted_t", elapsed)
+
+    local dt = coroutine.yield()
+    update_graphics(scene, dt)
   end
 
   for _, dice in ipairs(this_roll.parts) do
@@ -599,15 +632,17 @@ rolling.check = function(this_roll, to_check, dc)
 
       t = love.timer.getTime()
       while love.timer.getTime() - t < 1 do
-        update_graphics(scene)
-        coroutine.yield()
+        local dt = coroutine.yield()
+        update_graphics(scene, dt)
       end
     end
   end
 
   local result = scene.current_value >= dc
-  Log.debug("%s %s/%s (%s) | Ability check",
-            to_check:utf_upper(), scene.current_value, dc, result and "+" or "-")
+  Log.debug(
+    "%s %s/%s (%s) | Ability check",
+    to_check:utf_upper(), scene.current_value, dc, result and "+" or "-"
+  )
 
   remove_d(die)
   return result
