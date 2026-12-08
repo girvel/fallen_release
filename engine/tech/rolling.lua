@@ -427,6 +427,7 @@ local update_physics = function(scene, dt)
 end
 
 local value_prev, value_animation_t0
+local bonuses_n_prev, bonus_animation_t0
 
 local POP_DURATION = .5
 
@@ -459,15 +460,18 @@ local update_graphics = function(scene)
   if scene.current_value then
     ui.start_frame(-170, 145, nil, 100)
     ui.start_alignment("center", "center")
-      local rt
       if value_prev ~= scene.current_value then
         value_animation_t0 = love.timer.getTime()
       end
 
       local font_size = 100
       if value_animation_t0 then
-        rt = love.timer.getTime() - value_animation_t0
-        font_size = font_size + (1 - rt / POP_DURATION) * 50
+        local rt = love.timer.getTime() - value_animation_t0
+        if rt > POP_DURATION then
+          value_animation_t0 = nil
+        else
+          font_size = font_size + (1 - rt / POP_DURATION) * 50
+        end
       end
 
       ui.start_color(colors.yellow)
@@ -475,10 +479,6 @@ local update_graphics = function(scene)
         ui.text("%02d", scene.current_value)
       ui.finish_font()
       ui.finish_color()
-
-      if value_animation_t0 and rt >= POP_DURATION then
-        value_animation_t0 = nil
-      end
     ui.finish_alignment()
     ui.finish_frame()
   end
@@ -507,13 +507,34 @@ local update_graphics = function(scene)
 
   ui.start_frame(100, 500)
   ui.start_font(40)
-    for _, bonus in ipairs(scene.bonuses) do
+    local bonuses_n = #scene.bonuses
+    if bonuses_n ~= bonuses_n_prev then
+      bonus_animation_t0 = love.timer.getTime()
+    end
+
+    local rt
+    if bonus_animation_t0 then
+      rt = love.timer.getTime() - bonus_animation_t0
+      if rt > POP_DURATION then
+        bonus_animation_t0 = nil
+      end
+    end
+
+    for i, bonus in ipairs(scene.bonuses) do
+      local is_animated = i == bonuses_n and bonus_animation_t0
+      if is_animated then
+        ui.start_font(40 + 15 * (1 - rt/POP_DURATION))
+      end
       ui.text(bonus)
+      if is_animated then
+        ui.finish_font()
+      end
     end
   ui.finish_font()
   ui.finish_frame()
 
   value_prev = scene.current_value
+  bonuses_n_prev = bonuses_n
 end
 
 --- @param this_roll d.roll
