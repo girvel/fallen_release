@@ -115,7 +115,7 @@ end, ...)
 --- @field dc integer
 --- @field to_check ability|skill
 --- @field current_value integer?
---- @field bonuses string[]
+--- @field bonuses {position: vector, text: string}[]
 
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
@@ -430,9 +430,12 @@ local value_prev, value_animation_t0
 local bonuses_n_prev, bonus_animation_t0
 
 local POP_DURATION = .5
+local BONUS_MAX_W = 500
+local BONUS_MAX_H = 50
 
 --- @param scene rolling.scene
-local update_graphics = function(scene)
+--- @param dt number
+local update_graphics = function(scene, dt)
   local prev_color = {love.graphics.getColor()}
   love.graphics.setColor(0, 0, 0, .5)
   love.graphics.rectangle("fill", 0, 0, love.graphics.getDimensions())
@@ -505,8 +508,8 @@ local update_graphics = function(scene)
     )
   end
 
-  ui.start_frame(100, 500)
   ui.start_font(40)
+  ui.start_color(colors.yellow)
     local bonuses_n = #scene.bonuses
     if bonuses_n ~= bonuses_n_prev then
       bonus_animation_t0 = love.timer.getTime()
@@ -521,17 +524,22 @@ local update_graphics = function(scene)
     end
 
     for i, bonus in ipairs(scene.bonuses) do
-      local is_animated = i == bonuses_n and bonus_animation_t0
-      if is_animated then
-        ui.start_font(40 + 15 * (1 - rt/POP_DURATION))
-      end
-      ui.text(bonus)
-      if is_animated then
-        ui.finish_font()
-      end
+      local x, y = unpack(bonus.position)
+      ui.start_frame(x, y, BONUS_MAX_W)
+        local is_animated = i == bonuses_n and bonus_animation_t0
+        if is_animated then
+          ui.start_font(40 + 15 * (1 - rt/POP_DURATION))
+        end
+        ui.text(bonus.text)
+        if is_animated then
+          ui.finish_font()
+        end
+      ui.finish_frame()
+
+      bonus.position = bonus.position + V(0, -50) * dt
     end
+  ui.finish_color()
   ui.finish_font()
-  ui.finish_frame()
 
   value_prev = scene.current_value
   bonuses_n_prev = bonuses_n
@@ -585,7 +593,7 @@ rolling.check = function(this_roll, to_check, dc)
     local dt = coroutine.yield()
 
     update_physics(scene, dt)
-    update_graphics(scene)
+    update_graphics(scene, dt)
 
     local linear_v = ode.dBodyGetLinearVel(die.body)
     local angular_v = ode.dBodyGetAngularVel(die.body)
@@ -638,23 +646,51 @@ rolling.check = function(this_roll, to_check, dc)
     if elapsed >= duration then break end
     shader:send("highlighted_t", elapsed)
 
-    coroutine.yield()
-    update_graphics(scene)
+    local dt = coroutine.yield()
+    update_graphics(scene, dt)
   end
+
+  local d20_pos = scene.dice[1].pos
+  local d20_center = V(
+    d20_pos[0] / physics_to_graphics_scale,
+    d20_pos[1] / physics_to_graphics_scale
+  )
+
+  local sw, sh = love.graphics.getDimensions()
 
   for _, dice in ipairs(this_roll.parts) do
     if dice.sides_n == 1 then
       scene.current_value = scene.current_value + dice.dice_n
+
+      local bonus = {}
       if dice.comment then
-        table.insert(scene.bonuses, ("%+d: %s"):format(dice.dice_n, dice.comment))
+        bonus.text = ("%+d: %s"):format(dice.dice_n, dice.comment)
       else
-        table.insert(scene.bonuses, ("%+d"):format(dice.dice_n))
+        bonus.text = ("%+d"):format(dice.dice_n)
       end
+
+      for _ = 1, 10 do
+        bonus.position = V(
+          Math.clamp(0, d20_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
+          Math.clamp(0, d20_center.y + Random.float(-100, 100), sh - BONUS_MAX_H)
+        )
+        for _, existing_bonus in ipairs(scene.bonuses) do
+          if math.abs(bonus.position.x - existing_bonus.position.x) <= BONUS_MAX_W
+            and math.abs(bonus.position.y - existing_bonus.position.y) <= BONUS_MAX_H
+          then
+            goto continue
+          end
+        end
+        do break end
+        ::continue::
+      end
+
+      table.insert(scene.bonuses, bonus)
 
       t = love.timer.getTime()
       while love.timer.getTime() - t < 1 do
-        coroutine.yield()
-        update_graphics(scene)
+        local dt = coroutine.yield()
+        update_graphics(scene, dt)
       end
     end
   end
