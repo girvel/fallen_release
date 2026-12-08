@@ -116,6 +116,7 @@ end, ...)
 --- @field to_check ability|skill
 --- @field current_value integer?
 --- @field bonuses {position: vector, text: string}[]
+--- @field result boolean?
 
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
@@ -428,6 +429,7 @@ end
 
 local value_prev, value_animation_t0
 local bonuses_n_prev, bonus_animation_t0
+local result_prev, result_animation_t0
 
 local POP_DURATION = .5
 local BONUS_MAX_W = 500
@@ -442,22 +444,22 @@ local update_graphics = function(scene, dt)
   love.graphics.setColor(prev_color)
 
   ui.start_alignment("center")
-    ui.start_frame(0, 50)
-      ui.start_font(64)
-        local skill_name = translation.skills[scene.to_check] or translation.abilities[scene.to_check]
-        ui.text(skill_name:utf_capitalize())
-      ui.finish_font()
+  ui.start_frame(0, 50)
+    ui.start_font(64)
+      local skill_name = translation.skills[scene.to_check] or translation.abilities[scene.to_check]
+      ui.text(skill_name:utf_capitalize())
+    ui.finish_font()
 
-      ui.offset(0, 40)
+    ui.offset(0, 40)
 
-      ui.start_font(100)
-        if scene.current_value then
-          ui.text("  /%s", scene.dc)
-        else
-          ui.text(scene.dc)
-        end
-      ui.finish_font()
-    ui.finish_frame()
+    ui.start_font(100)
+      if scene.current_value then
+        ui.text("  /%s", scene.dc)
+      else
+        ui.text(scene.dc)
+      end
+    ui.finish_font()
+  ui.finish_frame()
   ui.finish_alignment()
 
   if scene.current_value then
@@ -508,41 +510,66 @@ local update_graphics = function(scene, dt)
     )
   end
 
-  ui.start_font(40)
-  ui.start_color(colors.yellow)
-    local bonuses_n = #scene.bonuses
-    if bonuses_n ~= bonuses_n_prev then
-      bonus_animation_t0 = love.timer.getTime()
+  if scene.result == nil then
+    ui.start_font(40)
+    ui.start_color(colors.yellow)
+      local bonuses_n = #scene.bonuses
+      if bonuses_n ~= bonuses_n_prev then
+        bonus_animation_t0 = love.timer.getTime()
+      end
+
+      local rt
+      if bonus_animation_t0 then
+        rt = love.timer.getTime() - bonus_animation_t0
+        if rt > POP_DURATION then
+          bonus_animation_t0 = nil
+        end
+      end
+
+      for i, bonus in ipairs(scene.bonuses) do
+        local x, y = unpack(bonus.position)
+        ui.start_frame(x, y, BONUS_MAX_W)
+          local is_animated = i == bonuses_n and bonus_animation_t0
+          if is_animated then
+            ui.start_font(40 + 15 * (1 - rt/POP_DURATION))
+          end
+          ui.text(bonus.text)
+          if is_animated then
+            ui.finish_font()
+          end
+        ui.finish_frame()
+
+        bonus.position = bonus.position + V(0, -50) * dt
+      end
+    ui.finish_color()
+    ui.finish_font()
+  else
+    if result_prev ~= scene.result then
+      result_animation_t0 = love.timer.getTime()
     end
 
-    local rt
-    if bonus_animation_t0 then
-      rt = love.timer.getTime() - bonus_animation_t0
+    local font_size = 150
+    if result_animation_t0 then
+      local rt = love.timer.getTime() - result_animation_t0
       if rt > POP_DURATION then
-        bonus_animation_t0 = nil
+        result_animation_t0 = nil
+      else
+        font_size = font_size + 50 * (1 - rt/POP_DURATION)
       end
     end
 
-    for i, bonus in ipairs(scene.bonuses) do
-      local x, y = unpack(bonus.position)
-      ui.start_frame(x, y, BONUS_MAX_W)
-        local is_animated = i == bonuses_n and bonus_animation_t0
-        if is_animated then
-          ui.start_font(40 + 15 * (1 - rt/POP_DURATION))
-        end
-        ui.text(bonus.text)
-        if is_animated then
-          ui.finish_font()
-        end
-      ui.finish_frame()
-
-      bonus.position = bonus.position + V(0, -50) * dt
-    end
-  ui.finish_color()
-  ui.finish_font()
+    ui.start_frame()
+    ui.start_alignment("center", "center")
+    ui.start_font(font_size)
+      ui.text(scene.result and "УСПЕХ" or "ПРОВАЛ")
+    ui.finish_font()
+    ui.finish_alignment()
+    ui.finish_frame()
+  end
 
   value_prev = scene.current_value
-  bonuses_n_prev = bonuses_n
+  bonuses_n_prev = #scene.bonuses
+  result_prev = scene.result
 end
 
 --- @param this_roll d.roll
@@ -568,6 +595,10 @@ end
 --- @param dc integer
 --- @return boolean
 rolling.check = function(this_roll, to_check, dc)
+  value_prev = nil
+  bonuses_n_prev = nil
+  result_prev = nil
+
   local die = add_d20()
   local die_canvas = love.graphics.newCanvas(canvas_size, canvas_size)
   local depth_canvas = love.graphics.newCanvas(canvas_size, canvas_size,
@@ -695,14 +726,19 @@ rolling.check = function(this_roll, to_check, dc)
     end
   end
 
-  local result = scene.current_value >= dc
+  scene.result = scene.current_value >= dc
   Log.debug(
     "%s %s/%s (%s) | Ability check",
-    to_check:utf_upper(), scene.current_value, dc, result and "+" or "-"
+    to_check:utf_upper(), scene.current_value, dc, scene.result and "+" or "-"
   )
 
+  t = love.timer.getTime()
+  while love.timer.getTime() - t < 2 do
+    update_graphics(scene, coroutine.yield())
+  end
+
   remove_d(die)
-  return result
+  return scene.result
 end
 
 jit.off(rolling.check)
