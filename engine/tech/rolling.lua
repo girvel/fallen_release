@@ -124,7 +124,7 @@ local world, space, contact_group, shader
 local FOV = 1
 
 local die_r = 64
-local fall_h = 128
+local fall_h = 128 * 4
 local die_r_meters = .5
 
 local physics_to_graphics_scale = die_r_meters / die_r
@@ -193,24 +193,24 @@ end
 
 if hot_reload.is_reloading then rolling.init() end
 
+local F = (1 + math.sqrt(5)) / 2  -- Golden ratio
 local d20 do
-  local f = (1 + math.sqrt(5)) / 2  -- Golden ratio
   d20 = {
     texture = love.graphics.newImage("engine/assets/textures/d20.png"),
 
     vertices = {
-      {-1,  f,  0},
-      {1,  f,  0},
-      {-1, -f,  0},
-      {1, -f,  0},
-      {0, -1,  f},
-      {0,  1,  f},
-      {0, -1, -f},
-      {0,  1, -f},
-      {f,  0, -1},
-      {f,  0,  1},
-      {-f,  0, -1},
-      {-f,  0,  1}
+      {-1,  F,  0},
+      {1,  F,  0},
+      {-1, -F,  0},
+      {1, -F,  0},
+      {0, -1,  F},
+      {0,  1,  F},
+      {0, -1, -F},
+      {0,  1, -F},
+      {F,  0, -1},
+      {F,  0,  1},
+      {-F,  0, -1},
+      {-F,  0,  1}
     },
 
     texture_vertices = {
@@ -259,7 +259,7 @@ local d20 do
     },
   }
 
-  local k = .5 / math.sqrt(1 + f * f)
+  local k = .5 / math.sqrt(1 + F * F)
   d20.ode_vertices = ffi.new("float[?]", #d20.vertices * 4)
   for i, vertex in ipairs(d20.vertices) do
     d20.ode_vertices[(i - 1) * 4] = vertex[1] * k
@@ -285,7 +285,7 @@ do
 
   local tw, th = d20.texture:getDimensions()
 
-  local N = 1.9
+  local N = die_r_meters / math.sqrt(1 + F*F)
   d20.mesh_vertices = Table.new(#d20.faces * 3, 0)
   for face_i, face in ipairs(d20.faces) do
     for i = 1, 3 do
@@ -312,6 +312,28 @@ local default_mesh_format = {
   {"VertexBarycentric", "float", 3},
   {"FaceI", "float", 1},
 }
+
+local update_model = function(model, pos, rot)
+  local w, h = love.graphics.getDimensions()
+  local half_w = w * physics_to_graphics_scale / 2
+  local half_h = h * physics_to_graphics_scale / 2
+
+  model[1] = rot[0]
+  model[2] = rot[1]
+  model[3] = rot[2]
+
+  model[5] = rot[4]
+  model[6] = rot[5]
+  model[7] = rot[6]
+
+  model[9] = rot[8]
+  model[10] = rot[9]
+  model[11] = rot[10]
+
+  model[4] = pos[0] - half_w
+  model[8] = pos[1] - half_h
+  model[12] = pos[2]
+end
 
 --- @return rolling.die
 local add_d20 = function()
@@ -340,20 +362,26 @@ local add_d20 = function()
   local die_geom = ode.dCreateTriMesh(space, tri_data, nil, nil, nil)
   ode.dGeomSetBody(die_geom, body)
 
+  local model = {
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  }
+
+  local pos = ode.dBodyGetPosition(body)
+  local rot = ode.dBodyGetRotation(body)
+  update_model(model, pos, rot)
+
   return {
     mesh = mesh,
     body = body,
     geom = die_geom,
     tri_data = tri_data,
 
-    model = {
-      1, 0, 0, 0,
-      0, 1, 0, 0,
-      0, 0, 1, 0,
-      0, 0, 0, 1,
-    },
-    rot = {0, 0, 0},
-    pos = {0, 0, 0},
+    model = model,
+    pos = pos,
+    rot = rot,
   }
 end
 
@@ -390,26 +418,11 @@ local update_physics = function(scene, dt)
   ode.dSpaceCollide(space, nil, collision_callback)
   ode.dWorldStep(world, dt)
   ode.dJointGroupEmpty(contact_group)
-
   for _, die in ipairs(scene.dice) do
     die.pos = ode.dBodyGetPosition(die.body)
     die.rot = ode.dBodyGetRotation(die.body)
 
-    die.model[1] = die.rot[0]
-    die.model[2] = die.rot[1]
-    die.model[3] = die.rot[2]
-
-    die.model[5] = die.rot[4]
-    die.model[6] = die.rot[5]
-    die.model[7] = die.rot[6]
-
-    die.model[9] = die.rot[8]
-    die.model[10] = die.rot[9]
-    die.model[11] = die.rot[10]
-
-    die.model[4] = die.pos[0]
-    die.model[8] = die.pos[1]
-    die.model[12] = die.pos[2]
+    update_model(die.model, die.pos, die.rot)
   end
 end
 
@@ -583,10 +596,10 @@ rolling.check = function(this_roll, to_check, dc)
 
   local w, h = love.graphics.getDimensions()
 
-  local fov = math.rad(FOV)
   local aspect = w / h
   local near, far = 1, 10000
-  local f = 1 / math.tan(fov / 2)
+  local camera_distance = 400
+  local f = (2 * camera_distance) / (h * physics_to_graphics_scale)
   local projection = {
     f / aspect, 0, 0, 0,
     0, f, 0, 0,
@@ -597,7 +610,7 @@ rolling.check = function(this_roll, to_check, dc)
   local view = {
     1, 0, 0, 0,
     0, 1, 0, 0,
-    0, 0, 1, -400,
+    0, 0, 1, -camera_distance,
     0, 0, 0, 1,
   }
 
