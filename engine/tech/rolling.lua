@@ -343,8 +343,9 @@ local add_d20 = function()
   mesh:setTexture(d20.texture)
 
   local body = ode.dBodyCreate(world)
-  ode.dBodySetPosition(body, 1, 1, fall_h_meters)
-  local v = Vector.one:rotate(math.random() * 2 * math.pi):mul_mut(50)
+  local w, h = love.graphics.getDimensions()
+  ode.dBodySetPosition(body, w/2 * physics_to_graphics_scale, h/2 * physics_to_graphics_scale, fall_h_meters)
+  local v = Vector.one:rotate(Random.float(0, 2 * math.pi)):mul_mut(Random.float(30, 50))
   ode.dBodySetLinearVel(body, v.x, v.y, 0)
   local mass = ffi.new("dMass")
   ode.dMassSetSphereTotal(mass, 1.0, die_r_meters)
@@ -613,6 +614,27 @@ rolling.check = function(this_roll, to_check, dc)
   }
 
   local w, h = love.graphics.getDimensions()
+  scene.dice[1].pos = {
+    [0] = w * physics_to_graphics_scale / 2,
+    h * physics_to_graphics_scale / 2,
+  }
+
+  local started = false
+  while not started do
+    local dt = coroutine.yield()
+    update_graphics(scene, dt)
+
+    w, h = love.graphics.getDimensions()
+    ui.start_frame(0, h - 200)
+    ui.start_font(64)
+    ui.start_alignment("center")
+      if ui.choice({"БРОСИТЬ"}) then started = true end
+    ui.finish_alignment()
+    ui.finish_font()
+    ui.finish_frame()
+  end
+
+  w, h = love.graphics.getDimensions()
   ode.dCreatePlane(space, 1, 0, 0, 0)
   ode.dCreatePlane(space, -1, 0, 0, -w * physics_to_graphics_scale)
   ode.dCreatePlane(space, 0, 1, 0, 0)
