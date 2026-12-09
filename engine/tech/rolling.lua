@@ -121,11 +121,9 @@ end, ...)
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
 
-local N = 1.9
 local FOV = 1
 
-local canvas_size = 4 * 32
-local die_r = canvas_size / 2
+local die_r = 64
 local fall_h = 128
 local die_r_meters = .5
 
@@ -191,114 +189,91 @@ rolling.init = function()
   ]])
     :gsub("%%COLOR_LINE%%", vec4("#ededed"))
   shader = love.graphics.newShader(shader_code)
-
-  local w = canvas_size
-  local h = canvas_size
-
-  local fov = math.rad(FOV)
-  local aspect = w / h
-  local near, far = 1, 10000
-  local f = 1 / math.tan(fov / 2)
-  local projection = {
-    f / aspect, 0, 0, 0,
-    0, f, 0, 0,
-    0, 0, (far + near) / (near - far), (2 * far * near) / (near - far),
-    0, 0, -1, 0,
-  }
-
-  local view = {
-    1, 0, 0, 0,
-    0, 1, 0, 0,
-    0, 0, 1, -400,
-    0, 0, 0, 1,
-  }
-
-  shader:send("projection", "row", projection)
-  shader:send("view", "row", view)
-  shader:send("highlighted_face", 0)
 end
 
 if hot_reload.is_reloading then rolling.init() end
 
-local f = (1 + math.sqrt(5)) / 2  -- Golden ratio
-local d20 = {
-  texture = love.graphics.newImage("engine/assets/textures/d20.png"),
+local d20 do
+  local f = (1 + math.sqrt(5)) / 2  -- Golden ratio
+  d20 = {
+    texture = love.graphics.newImage("engine/assets/textures/d20.png"),
 
-  vertices = {
-    {-1,  f,  0},
-    {1,  f,  0},
-    {-1, -f,  0},
-    {1, -f,  0},
-    {0, -1,  f},
-    {0,  1,  f},
-    {0, -1, -f},
-    {0,  1, -f},
-    {f,  0, -1},
-    {f,  0,  1},
-    {-f,  0, -1},
-    {-f,  0,  1}
-  },
+    vertices = {
+      {-1,  f,  0},
+      {1,  f,  0},
+      {-1, -f,  0},
+      {1, -f,  0},
+      {0, -1,  f},
+      {0,  1,  f},
+      {0, -1, -f},
+      {0,  1, -f},
+      {f,  0, -1},
+      {f,  0,  1},
+      {-f,  0, -1},
+      {-f,  0,  1}
+    },
 
-  texture_vertices = {
-    {46, 83},
-    {55, 68},
-    {100, 83},
-    {82, 53},
-    {91, 68},
-    {100, 53},
-    {82, 83},
-    {64, 83},
-    {73, 68},
-    {64, 53},
-    {73, 98},
-    {118, 83},
+    texture_vertices = {
+      {46, 83},
+      {55, 68},
+      {100, 83},
+      {82, 53},
+      {91, 68},
+      {100, 53},
+      {82, 83},
+      {64, 83},
+      {73, 68},
+      {64, 53},
+      {73, 98},
+      {118, 83},
 
-    {109, 68},
-    {37, 68},
-    {127, 68},
-    {28, 83},
-    {55, 98},
-    {91, 98},
-  },
+      {109, 68},
+      {37, 68},
+      {127, 68},
+      {28, 83},
+      {55, 98},
+      {91, 98},
+    },
 
-  faces = {
-    {12, 11, 3, 3, 18, 7},
-    {2, 6, 10, 5, 6, 13},
-    {11, 8, 7, 8, 11, 7},
-    {4, 10, 5, 5, 9, 4},
-    {6, 12, 5, 12, 13, 15},
-    {4, 7, 9, 5, 7, 9},
-    {1, 11, 12, 17, 8, 1},
-    {8, 2, 9},
-    {4, 3, 7, 5, 3, 7},
-    {1, 2, 8, 2, 8, 1},
-    {4, 5, 3, 3, 5, 13},
-    {1, 6, 2, 1, 14, 2},
-    {3, 5, 12, 3, 13, 12},
-    {4, 9, 10, 9, 10, 4},
-    {1, 12, 6, 1, 16, 14},
-    {9, 7, 8, 8, 9, 7},
-    {1, 8, 11, 17, 8, 11},
-    {5, 10, 6, 5, 4, 6},
-    {7, 3, 11, 7, 18, 11},
-    {10, 9, 2},
-  },
-}
+    faces = {
+      {12, 11, 3, 3, 18, 7},
+      {2, 6, 10, 5, 6, 13},
+      {11, 8, 7, 8, 11, 7},
+      {4, 10, 5, 5, 9, 4},
+      {6, 12, 5, 12, 13, 15},
+      {4, 7, 9, 5, 7, 9},
+      {1, 11, 12, 17, 8, 1},
+      {8, 2, 9},
+      {4, 3, 7, 5, 3, 7},
+      {1, 2, 8, 2, 8, 1},
+      {4, 5, 3, 3, 5, 13},
+      {1, 6, 2, 1, 14, 2},
+      {3, 5, 12, 3, 13, 12},
+      {4, 9, 10, 9, 10, 4},
+      {1, 12, 6, 1, 16, 14},
+      {9, 7, 8, 8, 9, 7},
+      {1, 8, 11, 17, 8, 11},
+      {5, 10, 6, 5, 4, 6},
+      {7, 3, 11, 7, 18, 11},
+      {10, 9, 2},
+    },
+  }
 
-local k = .5 / math.sqrt(1 + f * f)
-d20.ode_vertices = ffi.new("float[?]", #d20.vertices * 4)
-for i, vertex in ipairs(d20.vertices) do
-  d20.ode_vertices[(i - 1) * 4] = vertex[1] * k
-  d20.ode_vertices[(i - 1) * 4 + 1] = vertex[2] * k
-  d20.ode_vertices[(i - 1) * 4 + 2] = vertex[3] * k
-  d20.ode_vertices[(i - 1) * 4 + 3] = 0
-end
+  local k = .5 / math.sqrt(1 + f * f)
+  d20.ode_vertices = ffi.new("float[?]", #d20.vertices * 4)
+  for i, vertex in ipairs(d20.vertices) do
+    d20.ode_vertices[(i - 1) * 4] = vertex[1] * k
+    d20.ode_vertices[(i - 1) * 4 + 1] = vertex[2] * k
+    d20.ode_vertices[(i - 1) * 4 + 2] = vertex[3] * k
+    d20.ode_vertices[(i - 1) * 4 + 3] = 0
+  end
 
-d20.ode_indices = ffi.new("int[?]", #d20.faces * 3)
-for i, face in ipairs(d20.faces) do
-  d20.ode_indices[(i - 1) * 3] = face[1] - 1
-  d20.ode_indices[(i - 1) * 3 + 1] = face[2] - 1
-  d20.ode_indices[(i - 1) * 3 + 2] = face[3] - 1
+  d20.ode_indices = ffi.new("int[?]", #d20.faces * 3)
+  for i, face in ipairs(d20.faces) do
+    d20.ode_indices[(i - 1) * 3] = face[1] - 1
+    d20.ode_indices[(i - 1) * 3 + 1] = face[2] - 1
+    d20.ode_indices[(i - 1) * 3 + 2] = face[3] - 1
+  end
 end
 
 do
@@ -310,6 +285,7 @@ do
 
   local tw, th = d20.texture:getDimensions()
 
+  local N = 1.9
   d20.mesh_vertices = Table.new(#d20.faces * 3, 0)
   for face_i, face in ipairs(d20.faces) do
     for i = 1, 3 do
@@ -344,7 +320,12 @@ local add_d20 = function()
 
   local body = ode.dBodyCreate(world)
   local w, h = love.graphics.getDimensions()
-  ode.dBodySetPosition(body, w/2 * physics_to_graphics_scale, h/2 * physics_to_graphics_scale, fall_h_meters)
+  ode.dBodySetPosition(
+    body,
+    w/2 * physics_to_graphics_scale,
+    h/2 * physics_to_graphics_scale,
+    fall_h_meters
+  )
   local v = Vector.one:rotate(Random.float(0, 2 * math.pi)):mul_mut(Random.float(30, 50))
   ode.dBodySetLinearVel(body, v.x, v.y, 0)
   local mass = ffi.new("dMass")
@@ -425,6 +406,10 @@ local update_physics = function(scene, dt)
     die.model[9] = die.rot[8]
     die.model[10] = die.rot[9]
     die.model[11] = die.rot[10]
+
+    die.model[4] = die.pos[0]
+    die.model[8] = die.pos[1]
+    die.model[12] = die.pos[2]
   end
 end
 
@@ -494,22 +479,18 @@ local update_graphics = function(scene, dt)
   local prev_canvas = love.graphics.getCanvas()
   love.graphics.setCanvas(scene.canvas_pair)
   love.graphics.setDepthMode("less", true)
+  love.graphics.clear()
 
   for _, die in ipairs(scene.dice) do
     shader:send("model", "row", die.model)
-    love.graphics.clear()
     love.graphics.draw(die.mesh)
-
-    love.graphics.setDepthMode("always", false)
-    love.graphics.setShader(prev_shader)
-    love.graphics.setCanvas(prev_canvas)
-
-    love.graphics.draw(
-      scene.canvas_pair[1],
-      math.floor(die.pos[0] / physics_to_graphics_scale - die_r),
-      math.floor(die.pos[1] / physics_to_graphics_scale - die_r)
-    )
   end
+
+  love.graphics.setDepthMode("always", false)
+  love.graphics.setShader(prev_shader)
+  love.graphics.setCanvas(prev_canvas)
+
+  love.graphics.draw(scene.canvas_pair[1])
 
   if scene.result == nil then
     ui.start_font(40)
@@ -600,10 +581,34 @@ rolling.check = function(this_roll, to_check, dc)
   bonuses_n_prev = nil
   result_prev = nil
 
+  local w, h = love.graphics.getDimensions()
+
+  local fov = math.rad(FOV)
+  local aspect = w / h
+  local near, far = 1, 10000
+  local f = 1 / math.tan(fov / 2)
+  local projection = {
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (far + near) / (near - far), (2 * far * near) / (near - far),
+    0, 0, -1, 0,
+  }
+
+  local view = {
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, -400,
+    0, 0, 0, 1,
+  }
+
+  shader:send("projection", "row", projection)
+  shader:send("view", "row", view)
+  shader:send("highlighted_face", 0)
+
   local die = add_d20()
-  local die_canvas = love.graphics.newCanvas(canvas_size, canvas_size)
-  local depth_canvas = love.graphics.newCanvas(canvas_size, canvas_size,
-                                               {format = "depth16", readable = false})
+  local die_canvas = love.graphics.newCanvas(w, h)
+  local depth_canvas = love.graphics.newCanvas(w, h, {format = "depth16", readable = false})
+
   --- @type rolling.scene
   local scene = {
     dice = {die},
@@ -613,7 +618,6 @@ rolling.check = function(this_roll, to_check, dc)
     bonuses = {},
   }
 
-  local w, h = love.graphics.getDimensions()
   scene.dice[1].pos = {
     [0] = w * physics_to_graphics_scale / 2,
     h * physics_to_graphics_scale / 2,
