@@ -68,6 +68,7 @@ end
 --- | '"additional_actions"'
 --- | '"hit_dice_result"'
 --- | '"on_kill"'
+--- | '"check_roll"'
 
 --- @param self entity
 --- @param modname creature_modification|string

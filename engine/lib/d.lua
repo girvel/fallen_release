@@ -299,8 +299,9 @@ end
 --- @return d.roll
 methods.shift_advantage = function(self, value)
   for _, part in ipairs(self.parts) do
-    if part.sides_n ~= 1 then
+    if part.sides_n == 20 then
       part.advantage = part.advantage + value
+      break
     end
   end
   return self

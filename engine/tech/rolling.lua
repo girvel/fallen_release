@@ -108,6 +108,7 @@ end, ...)
 --- @field body userdata
 --- @field geom userdata
 --- @field tri_data userdata
+--- @field prototype rolling.prototype
 
 --- @class rolling.scene
 --- @field dice rolling.die[]
@@ -118,6 +119,12 @@ end, ...)
 --- @field bonuses {position: vector, text: string}[]
 --- @field result boolean?
 
+--- @class rolling.prototype
+--- @field texture love.Image
+--- @field vertices number[][]
+--- @field texture_vertices number[][]
+--- @field faces integer[][]
+
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
 
@@ -127,8 +134,8 @@ local die_r = 64
 local fall_h = 128 * 4
 local die_r_meters = .5
 
-local physics_to_graphics_scale = die_r_meters / die_r
-local fall_h_meters = fall_h * physics_to_graphics_scale
+local to_physics = die_r_meters / die_r
+local fall_h_meters = fall_h * to_physics
 
 rolling.init = function()
   ode.dInitODE()
@@ -315,8 +322,8 @@ local default_mesh_format = {
 
 local update_model = function(model, pos, rot)
   local w, h = love.graphics.getDimensions()
-  local half_w = w * physics_to_graphics_scale / 2
-  local half_h = h * physics_to_graphics_scale / 2
+  local half_w = w * to_physics / 2
+  local half_h = h * to_physics / 2
 
   model[1] = rot[0]
   model[2] = rot[1]
@@ -335,19 +342,33 @@ local update_model = function(model, pos, rot)
   model[12] = pos[2]
 end
 
+--- @param list rolling.die[]
+--- @param prototype table
 --- @return rolling.die
-local add_d20 = function()
-  local mesh = love.graphics.newMesh(default_mesh_format, d20.mesh_vertices, "triangles", "static")
-  mesh:setTexture(d20.texture)
+local add_d = function(list, prototype)
+  local mesh = love.graphics.newMesh(default_mesh_format, prototype.mesh_vertices, "triangles", "static")
+  mesh:setTexture(prototype.texture)
 
   local body = ode.dBodyCreate(world)
   local w, h = love.graphics.getDimensions()
-  ode.dBodySetPosition(
-    body,
-    w/2 * physics_to_graphics_scale,
-    h/2 * physics_to_graphics_scale,
-    fall_h_meters
-  )
+
+  if #list == 0 then
+    ode.dBodySetPosition(
+      body,
+      w/2 * to_physics,
+      h/2 * to_physics,
+      fall_h_meters
+    )
+  else
+    local prev = ode.dBodyGetPosition(list[#list].body)
+    ode.dBodySetPosition(
+      body,
+      w/2 * to_physics,
+      h/2 * to_physics,
+      prev[2] + die_r_meters * 1.5
+    )
+  end
+
   local v = Vector.one:rotate(Random.float(0, 2 * math.pi)):mul_mut(Random.float(30, 50))
   ode.dBodySetLinearVel(body, v.x, v.y, 0)
   local mass = ffi.new("dMass")
@@ -355,8 +376,8 @@ local add_d20 = function()
   ode.dBodySetMass(body, mass)
   local tri_data = ode.dGeomTriMeshDataCreate()
   ode.dGeomTriMeshDataBuildSingle(
-    tri_data, d20.ode_vertices, 4 * ffi.sizeof("float"), #d20.vertices,
-    d20.ode_indices, #d20.faces * 3, 3 * ffi.sizeof("int")
+    tri_data, prototype.ode_vertices, 4 * ffi.sizeof("float"), #prototype.vertices,
+    prototype.ode_indices, #prototype.faces * 3, 3 * ffi.sizeof("int")
   )
   ode.dGeomTriMeshDataPreprocess(tri_data)
   local die_geom = ode.dCreateTriMesh(space, tri_data, nil, nil, nil)
@@ -373,7 +394,7 @@ local add_d20 = function()
   local rot = ode.dBodyGetRotation(body)
   update_model(model, pos, rot)
 
-  return {
+  local result = {
     mesh = mesh,
     body = body,
     geom = die_geom,
@@ -382,7 +403,11 @@ local add_d20 = function()
     model = model,
     pos = pos,
     rot = rot,
+
+    prototype = prototype,
   }
+  table.insert(list, result)
+  return result
 end
 
 --- @param die rolling.die
@@ -579,7 +604,7 @@ rolling.can_handle = function(this_roll)
   if #dice ~= 1 or #this_roll.reroll ~= 0 then return false end
 
   local die = dice[1]
-  if die.dice_n ~= 1 or die.sides_n ~= 20 or die.advantage ~= 0 then return false end
+  if die.dice_n ~= 1 or die.sides_n ~= 20 then return false end
 
   return true
 end
@@ -599,7 +624,7 @@ rolling.check = function(this_roll, to_check, dc)
   local aspect = w / h
   local near, far = 1, 10000
   local camera_distance = 400
-  local f = (2 * camera_distance) / (h * physics_to_graphics_scale)
+  local f = (2 * camera_distance) / (h * to_physics)
   local projection = {
     f / aspect, 0, 0, 0,
     0, f, 0, 0,
@@ -618,23 +643,38 @@ rolling.check = function(this_roll, to_check, dc)
   shader:send("view", "row", view)
   shader:send("highlighted_face", 0)
 
-  local die = add_d20()
   local die_canvas = love.graphics.newCanvas(w, h)
   local depth_canvas = love.graphics.newCanvas(w, h, {format = "depth16", readable = false})
 
   --- @type rolling.scene
   local scene = {
-    dice = {die},
+    dice = {},
     canvas_pair = {die_canvas, depthstencil = depth_canvas},
     to_check = to_check,
     dc = dc,
     bonuses = {},
   }
 
-  scene.dice[1].pos = {
-    [0] = w * physics_to_graphics_scale / 2,
-    h * physics_to_graphics_scale / 2,
-  }
+  --- @type table<d.dice, rolling.die[]>
+  local dice_matching = {}
+  for _, dice in ipairs(this_roll.parts) do
+    if dice.sides_n > 1 then
+      local match = {add_d(scene.dice, d20)}
+      if dice.advantage ~= 0 then
+        table.insert(match, add_d(scene.dice, d20))
+      end
+      dice_matching[dice] = match
+    end
+  end
+
+  local SPACING = 100
+  for i, object in ipairs(scene.dice) do
+    object.pos = {
+      [0] = (w/2 + (i - 1 - #scene.dice/2) * SPACING) * to_physics,
+      h/2 * to_physics,
+      0,
+    }
+  end
 
   local started = false
   while not started do
@@ -653,78 +693,106 @@ rolling.check = function(this_roll, to_check, dc)
 
   w, h = love.graphics.getDimensions()
   ode.dCreatePlane(space, 1, 0, 0, 0)
-  ode.dCreatePlane(space, -1, 0, 0, -w * physics_to_graphics_scale)
+  ode.dCreatePlane(space, -1, 0, 0, -w * to_physics)
   ode.dCreatePlane(space, 0, 1, 0, 0)
-  ode.dCreatePlane(space, 0, -1, 0, -h * physics_to_graphics_scale)
+  ode.dCreatePlane(space, 0, -1, 0, -h * to_physics)
 
   scene.current_value = 0
 
-  while true do
+  local elapsed = 0
+  while elapsed < 60 do
     local dt = coroutine.yield()
+    elapsed = elapsed + dt
 
     update_physics(scene, dt)
     update_graphics(scene, dt)
 
-    local linear_v = ode.dBodyGetLinearVel(die.body)
-    local angular_v = ode.dBodyGetAngularVel(die.body)
-    if math.abs(linear_v[0]) + math.abs(linear_v[1]) + math.abs(linear_v[2]) < .001
-      and math.abs(angular_v[0]) + math.abs(angular_v[1]) + math.abs(angular_v[2]) < .001
-    then
-      break
-    end
-  end
-
-  local key_min = math.huge
-  local face_i = 10
-  local rot = scene.dice[1].rot -- NEXT implement for multiple dice
-  for i, face in ipairs(d20.faces) do
-    local a = V(unpack(d20.vertices[face[1]]))
-    local b = V(unpack(d20.vertices[face[2]]))
-    local c = V(unpack(d20.vertices[face[3]]))
-
-    local ab = b - a
-    local ac = c - a
-
-    local n = ab:cross(ac)
-
-    -- Rotation matrix =
-    -- [ rot[0]  rot[1]  rot[2]  ]
-    -- [ rot[4]  rot[5]  rot[6]  ]
-    -- [ rot[8]  rot[9]  rot[10] ]
-
-    local nx = rot[0] * n.x + rot[1] * n.y + rot[2] * n.z
-    local ny = rot[4] * n.x + rot[5] * n.y + rot[6] * n.z
-    local nz = rot[8] * n.x + rot[9] * n.y + rot[10] * n.z
-
-    if nz > 0 then
-      local key = math.abs(nx) + math.abs(ny)
-      if key < key_min then
-        key_min = key
-        face_i = i
+    for _, die in ipairs(scene.dice) do
+      local linear_v = ode.dBodyGetLinearVel(die.body)
+      local angular_v = ode.dBodyGetAngularVel(die.body)
+      if math.abs(linear_v[0]) + math.abs(linear_v[1]) + math.abs(linear_v[2]) > .001
+        or math.abs(angular_v[0]) + math.abs(angular_v[1]) + math.abs(angular_v[2]) > .001
+      then
+        goto continue
       end
     end
+    do break end
+    ::continue::
   end
 
-  scene.current_value = face_i
+  for _, dice in ipairs(this_roll.parts) do
+    if dice.sides_n <= 1 then goto continue end
 
+    local die_results = {}
+    for _, object in ipairs(dice_matching[dice]) do
+      local key_min = math.huge
+      local face_i = 10
+      local rot = object.rot -- NEXT implement for multiple dice
+      for i, face in ipairs(d20.faces) do
+        local a = V(unpack(d20.vertices[face[1]]))
+        local b = V(unpack(d20.vertices[face[2]]))
+        local c = V(unpack(d20.vertices[face[3]]))
+
+        local ab = b - a
+        local ac = c - a
+
+        local n = ab:cross(ac)
+
+        -- Rotation matrix =
+        -- [ rot[0]  rot[1]  rot[2]  ]
+        -- [ rot[4]  rot[5]  rot[6]  ]
+        -- [ rot[8]  rot[9]  rot[10] ]
+
+        local nx = rot[0] * n.x + rot[1] * n.y + rot[2] * n.z
+        local ny = rot[4] * n.x + rot[5] * n.y + rot[6] * n.z
+        local nz = rot[8] * n.x + rot[9] * n.y + rot[10] * n.z
+
+        if nz > 0 then
+          local key = math.abs(nx) + math.abs(ny)
+          if key < key_min then
+            key_min = key
+            face_i = i
+          end
+        end
+      end
+      table.insert(die_results, face_i)
+    end
+
+    local part_result
+    if dice.advantage == 0 then
+      part_result = die_results[1]
+    elseif dice.advantage > 0 then
+      part_result = math.max(unpack(die_results))
+    else
+      part_result = math.min(unpack(die_results))
+    end
+      
+    scene.current_value = scene.current_value + part_result
+    ::continue::
+  end
+
+  -- NEXT fix highlighting
   local duration = 1.
-  shader:send("highlighted_face", face_i)
+  shader:send("highlighted_face", 21)
   shader:send("highlighted_duration", duration)
-  local t = love.timer.getTime()
+  shader:send("highlighted_duration", duration)
+  elapsed = 0
   while true do
-    local elapsed = love.timer.getTime() - t
-    if elapsed >= duration then break end
     shader:send("highlighted_t", elapsed)
-
     local dt = coroutine.yield()
+    elapsed = elapsed + dt
+    if elapsed >= duration then break end
     update_graphics(scene, dt)
   end
 
-  local d20_pos = scene.dice[1].pos
-  local d20_center = V(
-    d20_pos[0] / physics_to_graphics_scale,
-    d20_pos[1] / physics_to_graphics_scale
-  )
+  -- TODO main die is the d20 that ended up being used
+  local main_die_center do
+    local pos = scene.dice[1].pos
+    main_die_center = V(
+      pos[0] / to_physics,
+      pos[1] / to_physics
+    )
+  end
 
   local sw, sh = love.graphics.getDimensions()
 
@@ -741,8 +809,8 @@ rolling.check = function(this_roll, to_check, dc)
 
       for _ = 1, 10 do
         bonus.position = V(
-          Math.clamp(0, d20_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
-          Math.clamp(0, d20_center.y + Random.float(-100, 100), sh - BONUS_MAX_H)
+          Math.clamp(0, main_die_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
+          Math.clamp(0, main_die_center.y + Random.float(-100, 100), sh - BONUS_MAX_H)
         )
         for _, existing_bonus in ipairs(scene.bonuses) do
           if math.abs(bonus.position.x - existing_bonus.position.x) <= BONUS_MAX_W
@@ -776,7 +844,9 @@ rolling.check = function(this_roll, to_check, dc)
     update_graphics(scene, coroutine.yield())
   end
 
-  remove_d(die)
+  for _, object in ipairs(scene.dice) do
+    remove_d(object)
+  end
   return scene.result
 end
 

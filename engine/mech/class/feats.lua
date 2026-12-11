@@ -10,7 +10,9 @@ feats.savage_attacker = {
 
   modify_damage_roll = function(self, entity, roll, slot)
     if entity.inventory[slot] then
-      return roll:shift_advantage(1)
+      for _, dice in ipairs(roll.parts) do
+        dice.advantage = dice.advantage + 1
+      end
     end
     return roll
   end,
