@@ -667,13 +667,24 @@ rolling.check = function(this_roll, to_check, dc)
     end
   end
 
-  local SPACING = 100
+  local SPACING = 2.5 * die_r
   for i, object in ipairs(scene.dice) do
-    object.pos = {
-      [0] = (w/2 + (i - 1 - #scene.dice/2) * SPACING) * to_physics,
+    local pos = {
+      [0] = (w/2 + (i - 1/2 - #scene.dice/2) * SPACING) * to_physics,
       h/2 * to_physics,
-      0,
+      camera_distance/2,
     }
+
+    local l = math.sqrt(3 * F + 2)
+    local c = 1 / l
+    local s = F * F / l
+    local rot = {
+      [0] = 0,  [1] = 0,  [2] = -1,
+      [4] = -c, [5] = s,  [6] = 0,
+      [8] = s,  [9] = c,  [10] = 0,
+    }
+
+    update_model(object.model, pos, rot)
   end
 
   local started = false
