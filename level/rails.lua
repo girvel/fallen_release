@@ -92,6 +92,7 @@ init_debug = function()
       modify_check_roll = function(self, entity, roll, to_check)
         if to_check == "acrobatics" then
           roll:shift_advantage(1)
+          roll:add_die(1, 4, "наставление")
         end
         return roll
       end,

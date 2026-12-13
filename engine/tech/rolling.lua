@@ -53,6 +53,7 @@ hot_reload.once(function()
     dWorldID dWorldCreate();
     void dWorldDestroy(dWorldID world);
     void dWorldSetGravity(dWorldID, dReal x, dReal y, dReal z);
+    void dWorldSetDamping(dWorldID, dReal linear_scale, dReal angular_scale);
     void dWorldQuickStep(dWorldID, dReal stepsize);
     void dWorldStep(dWorldID world, dReal stepsize);
 
@@ -129,8 +130,6 @@ end, ...)
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
 
-local FOV = 1
-
 local die_r = 64
 local fall_h = 128 * 4
 local die_r_meters = .5
@@ -142,6 +141,7 @@ rolling.init = function()
   ode.dInitODE()
   world = ode.dWorldCreate()
   ode.dWorldSetGravity(world, 0, 0, -9.81)
+  ode.dWorldSetDamping(world, .005, .02)
   space = ode.dHashSpaceCreate(nil)
   contact_group = ode.dJointGroupCreate(0)
   ode.dCreatePlane(space, 0, 0, 1, 0)
@@ -201,6 +201,93 @@ end
 
 if hot_reload.is_reloading then rolling.init() end
 
+local d4 do
+  local top_y = 1.4
+  local eq_y = -0.3
+  local bot_y = -1.0
+  local r = 0.8
+
+  d4 = {
+    texture = love.graphics.newImage("engine/assets/textures/d4.png"),
+
+    vertices = {
+      { 0, top_y,  0},
+      { r,  eq_y,  0},
+      { 0,  eq_y,  r},
+      {-r,  eq_y,  0},
+      { 0,  eq_y, -r},
+      { 0, bot_y,  0},
+    },
+
+    texture_vertices = {
+      {3,  3},
+      {15, 3},
+      {9, 17},
+      {21, 17},
+      {27, 3},
+      {33, 17},
+      {1, 1},
+    },
+
+    faces = {
+      {1, 3, 2, 3, 1, 2},
+      {1, 2, 5, 2, 4, 3},
+      {1, 4, 3, 4, 2, 5},
+      {1, 5, 4, 5, 6, 4},
+
+      {6, 2, 3, 7, 7, 7},
+      {6, 5, 2, 7, 7, 7},
+      {6, 3, 4, 7, 7, 7},
+      {6, 4, 5, 7, 7, 7},
+    },
+  }
+
+  local max_len = math.max(top_y, math.sqrt(r * r + eq_y * eq_y), math.abs(bot_y))
+  local k = die_r_meters / max_len
+
+  d4.ode_vertices = ffi.new("float[?]", #d4.vertices * 4)
+  for i, vertex in ipairs(d4.vertices) do
+    d4.ode_vertices[(i - 1) * 4]     = vertex[1] * k
+    d4.ode_vertices[(i - 1) * 4 + 1] = vertex[2] * k
+    d4.ode_vertices[(i - 1) * 4 + 2] = vertex[3] * k
+    d4.ode_vertices[(i - 1) * 4 + 3] = 0
+  end
+
+  d4.ode_indices = ffi.new("int[?]", #d4.faces * 3)
+  for i, face in ipairs(d4.faces) do
+    d4.ode_indices[(i - 1) * 3]     = face[1] - 1
+    d4.ode_indices[(i - 1) * 3 + 1] = face[2] - 1
+    d4.ode_indices[(i - 1) * 3 + 2] = face[3] - 1
+  end
+
+  local barycentrics = {
+    {1, 0, 0},
+    {0, 1, 0},
+    {0, 0, 1},
+  }
+
+  local tw, th = d4.texture:getDimensions()
+
+  d4.mesh_vertices = Table.new(#d4.faces * 3, 0)
+  for face_i, face in ipairs(d4.faces) do
+    for i = 1, 3 do
+      local triangle_index = face[i]
+      local b = barycentrics[i]
+      local vertex = d4.vertices[triangle_index]
+      local texture_vertex = d4.texture_vertices[face[i + 3] or triangle_index]
+      table.insert(d4.mesh_vertices, {
+        k * vertex[1],
+        k * vertex[2],
+        k * vertex[3],
+        (texture_vertex[1] - .5) / tw,
+        (texture_vertex[2] - .5) / th,
+        b[1], b[2], b[3],
+        face_i,
+      })
+    end
+  end
+end
+
 local F = (1 + math.sqrt(5)) / 2  -- Golden ratio
 local d20 do
   d20 = {
@@ -243,7 +330,7 @@ local d20 do
       {91, 98},
     },
 
-    faces = {
+    faces = {  -- 3 vertices, 3 texture vertices (optional)
       {12, 11, 3, 3, 18, 7},
       {2, 6, 10, 5, 6, 13},
       {11, 8, 7, 8, 11, 7},
@@ -282,9 +369,7 @@ local d20 do
     d20.ode_indices[(i - 1) * 3 + 1] = face[2] - 1
     d20.ode_indices[(i - 1) * 3 + 2] = face[3] - 1
   end
-end
 
-do
   local barycentrics = {
     {1, 0, 0},
     {0, 1, 0},
@@ -308,11 +393,16 @@ do
         (texture_vertex[1] - .5) / tw,
         (texture_vertex[2] - .5) / th,
         b[1], b[2], b[3],
-        face_i, 0, 0, 0,
+        face_i,
       })
     end
   end
 end
+
+local d = {
+  [4] = d4,
+  [20] = d20,
+}
 
 local default_mesh_format = {
   {"VertexPosition", "float", 3},
@@ -422,16 +512,26 @@ local remove_d = function(die)
   die.tri_data = nil
 end
 
+local collision_mode do
+  local dContactBounce = 0x0004
+  local dContactApprox1 = 0x3000
+  local dContactRolling = 0x2000
+  collision_mode = bit.bor(dContactBounce, dContactApprox1, dContactRolling)
+end
+
 local collision_callback = ffi.cast("void (*)(void *, dGeomID, dGeomID)", function(data, a, b)
   local contacts = ffi.new("dContact[4]")
   local contacts_n = ode.dCollide(a, b, 4, contacts[0].geom, ffi.sizeof("dContact"))
 
   for i = 0, contacts_n - 1 do
     local contact = contacts[i]
-    contact.surface.mode = 4
-    contact.surface.mu = 50
-    contact.surface.bounce = .4
+    contact.surface.mode = collision_mode
+    contact.surface.mu = 0.6  -- plastic on wood
+    contact.surface.bounce = .35
     contact.surface.bounce_vel = .1
+    contact.surface.rho = .01
+    contact.surface.rho2 = .01
+    contact.surface.rhoN = .01
 
     local joint = ode.dJointCreateContact(world, contact_group, contact)
     ode.dJointAttach(joint, ode.dGeomGetBody(a), ode.dGeomGetBody(b))
@@ -614,16 +714,14 @@ end
 --- @param this_roll d.roll
 --- @return boolean
 rolling.can_handle = function(this_roll)
-  --- @type d.dice[]
-  local dice = {}
+  if #this_roll.reroll > 0 then return false end
+
   for _, part in ipairs(this_roll.parts) do
-    if part.sides_n > 1 then table.insert(dice, part) end
+    if part.sides_n > 1 then
+      if part.dice_n ~= 1 then return false end
+      if part.sides_n ~= 20 and part.sides_n ~= 4 then return false end
+    end
   end
-
-  if #dice ~= 1 or #this_roll.reroll ~= 0 then return false end
-
-  local die = dice[1]
-  if die.dice_n ~= 1 or die.sides_n ~= 20 then return false end
 
   return true
 end
@@ -679,9 +777,10 @@ rolling.check = function(this_roll, to_check, dc)
   local dice_matching = {}
   for _, dice in ipairs(this_roll.parts) do
     if dice.sides_n > 1 then
-      local match = {add_d(scene.dice, d20)}
+      local prototype = assert(d[dice.sides_n])
+      local match = {add_d(scene.dice, prototype)}
       if dice.advantage ~= 0 then
-        table.insert(match, add_d(scene.dice, d20))
+        table.insert(match, add_d(scene.dice, prototype))
       end
       dice_matching[dice] = match
     end
@@ -731,7 +830,7 @@ rolling.check = function(this_roll, to_check, dc)
   scene.current_value = 0
 
   local elapsed = 0
-  while elapsed < 60 do
+  while elapsed < 30 do
     local dt = coroutine.yield()
     elapsed = elapsed + dt
 
@@ -742,7 +841,7 @@ rolling.check = function(this_roll, to_check, dc)
       local linear_v = ode.dBodyGetLinearVel(die.body)
       local angular_v = ode.dBodyGetAngularVel(die.body)
       if math.abs(linear_v[0]) + math.abs(linear_v[1]) + math.abs(linear_v[2]) > .001
-        or math.abs(angular_v[0]) + math.abs(angular_v[1]) + math.abs(angular_v[2]) > .001
+        or math.abs(angular_v[0]) + math.abs(angular_v[1]) + math.abs(angular_v[2]) > .05
       then
         goto continue
       end
@@ -759,10 +858,10 @@ rolling.check = function(this_roll, to_check, dc)
       local key_min = math.huge
       local face_i = 10
       local rot = object.rot -- NEXT implement for multiple dice
-      for i, face in ipairs(d20.faces) do
-        local a = V(unpack(d20.vertices[face[1]]))
-        local b = V(unpack(d20.vertices[face[2]]))
-        local c = V(unpack(d20.vertices[face[3]]))
+      for i, face in ipairs(object.prototype.faces) do
+        local a = V(unpack(object.prototype.vertices[face[1]]))
+        local b = V(unpack(object.prototype.vertices[face[2]]))
+        local c = V(unpack(object.prototype.vertices[face[3]]))
 
         local ab = b - a
         local ac = c - a
