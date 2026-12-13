@@ -6,6 +6,7 @@ if not love then
 end
 
 love.graphics.setDefaultFilter("nearest", "nearest")
+love.graphics.setMeshCullMode("front")
 love.audio.setDistanceModel("exponent")
 love.mouse.setVisible(false)
 require("engine.kernel.globals")
