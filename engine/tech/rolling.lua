@@ -116,6 +116,7 @@ end, ...)
 --- @field dc integer
 --- @field to_check ability|skill
 --- @field current_value integer?
+--- @field crit_type d.crit_type?
 --- @field bonuses {position: vector, text: string}[]
 --- @field result boolean?
 
@@ -568,20 +569,38 @@ local update_graphics = function(scene, dt)
       result_animation_t0 = love.timer.getTime()
     end
 
-    local font_size = 150
+    local font_size, growth
+    if love.graphics.getWidth() < 1280 then
+      font_size = 100
+      growth = 30
+    else
+      font_size = 150
+      growth = 50
+    end
+
     if result_animation_t0 then
       local rt = love.timer.getTime() - result_animation_t0
       if rt > POP_DURATION then
         result_animation_t0 = nil
       else
-        font_size = font_size + 50 * (1 - rt/POP_DURATION)
+        font_size = font_size + growth * (1 - rt/POP_DURATION)
       end
     end
 
     ui.start_frame()
     ui.start_alignment("center", "center")
     ui.start_font(font_size)
-      ui.text(scene.result and "УСПЕХ" or "ПРОВАЛ")
+    ui.start_wrapping(false)
+      if scene.crit_type == "nat_20" then
+        ui.text("КРИТИЧЕСКИЙ УСПЕХ")
+      elseif scene.crit_type == "nat_1" then
+        ui.text("КРИТИЧЕСКИЙ ПРОВАЛ")
+      elseif scene.result then
+        ui.text("УСПЕХ")
+      else
+        ui.text("ПРОВАЛ")
+      end
+    ui.finish_wrapping()
     ui.finish_font()
     ui.finish_alignment()
     ui.finish_frame()
@@ -615,6 +634,7 @@ end
 --- @param dc integer
 --- @return boolean
 rolling.check = function(this_roll, to_check, dc)
+  local t
   value_prev = nil
   bonuses_n_prev = nil
   result_prev = nil
@@ -731,7 +751,7 @@ rolling.check = function(this_roll, to_check, dc)
     ::continue::
   end
 
-  for _, dice in ipairs(this_roll.parts) do
+  for dice_i, dice in ipairs(this_roll.parts) do
     if dice.sides_n <= 1 then goto continue end
 
     local die_results = {}
@@ -777,7 +797,17 @@ rolling.check = function(this_roll, to_check, dc)
     else
       part_result = math.min(unpack(die_results))
     end
-      
+
+    if dice_i == 1 then
+      if part_result == 20 then
+        scene.crit_type = "nat_20"
+        scene.result = true
+      elseif part_result == 1 then
+        scene.crit_type = "nat_1"
+        scene.result = false
+      end
+    end
+
     scene.current_value = scene.current_value + part_result
     ::continue::
   end
@@ -796,7 +826,7 @@ rolling.check = function(this_roll, to_check, dc)
     update_graphics(scene, dt)
   end
 
-  -- TODO main die is the d20 that ended up being used
+  -- NEXT main die is the d20 that ended up being used
   local main_die_center do
     local pos = scene.dice[1].pos
     main_die_center = V(
@@ -807,44 +837,48 @@ rolling.check = function(this_roll, to_check, dc)
 
   local sw, sh = love.graphics.getDimensions()
 
-  for _, dice in ipairs(this_roll.parts) do
-    if dice.sides_n == 1 then
-      scene.current_value = scene.current_value + dice.dice_n
+  if not scene.crit_type then
+    for _, dice in ipairs(this_roll.parts) do
+      if dice.sides_n == 1 then
+        scene.current_value = scene.current_value + dice.dice_n
 
-      local bonus = {}
-      if dice.comment then
-        bonus.text = ("%+d: %s"):format(dice.dice_n, dice.comment)
-      else
-        bonus.text = ("%+d"):format(dice.dice_n)
-      end
-
-      for _ = 1, 10 do
-        bonus.position = V(
-          Math.clamp(0, main_die_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
-          Math.clamp(0, main_die_center.y + Random.float(-100, 100), sh - BONUS_MAX_H)
-        )
-        for _, existing_bonus in ipairs(scene.bonuses) do
-          if math.abs(bonus.position.x - existing_bonus.position.x) <= BONUS_MAX_W
-            and math.abs(bonus.position.y - existing_bonus.position.y) <= BONUS_MAX_H
-          then
-            goto continue
-          end
+        local bonus = {}
+        if dice.comment then
+          bonus.text = ("%+d: %s"):format(dice.dice_n, dice.comment)
+        else
+          bonus.text = ("%+d"):format(dice.dice_n)
         end
-        do break end
-        ::continue::
-      end
 
-      table.insert(scene.bonuses, bonus)
+        for _ = 1, 10 do
+          bonus.position = V(
+            Math.clamp(0, main_die_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
+            Math.clamp(0, main_die_center.y + Random.float(-100, 100), sh - BONUS_MAX_H)
+          )
+          for _, existing_bonus in ipairs(scene.bonuses) do
+            if math.abs(bonus.position.x - existing_bonus.position.x) <= BONUS_MAX_W
+              and math.abs(bonus.position.y - existing_bonus.position.y) <= BONUS_MAX_H
+            then
+              goto continue
+            end
+          end
+          do break end
+          ::continue::
+        end
 
-      t = love.timer.getTime()
-      while love.timer.getTime() - t < 1 do
-        local dt = coroutine.yield()
-        update_graphics(scene, dt)
+        table.insert(scene.bonuses, bonus)
+
+        t = love.timer.getTime()
+        while love.timer.getTime() - t < 1 do
+          local dt = coroutine.yield()
+          update_graphics(scene, dt)
+        end
       end
     end
+
+    scene.result = scene.current_value >= dc
   end
 
-  scene.result = scene.current_value >= dc
+  -- NEXT log crits as !
   Log.debug(
     "%s %s/%s (%s) | Ability check",
     to_check:utf_upper(), scene.current_value, dc, scene.result and "+" or "-"

@@ -59,6 +59,7 @@ local context
 --- @field max_y integer
 --- @field frame ui_frame
 --- @field alignment {x: ui_alignment_x, y: ui_alignment_y}
+--- @field wrapping boolean
 --- @field font love.Font
 --- @field font_size integer
 --- @field is_linear boolean
@@ -296,6 +297,7 @@ ui.start = function()
       h = love.graphics.getHeight(),
     },
     alignment = {x = "left", y = "top"},
+    wrapping = true,
     font = get_font(20),
     font_size = 20,
     is_linear = false,
@@ -522,6 +524,15 @@ ui.finish_alignment = function()
   ui.stack_pop("alignment")
 end
 
+--- @param wrapping boolean
+ui.start_wrapping = function(wrapping)
+  ui.stack_push("wrapping", wrapping)
+end
+
+ui.finish_wrapping = function()
+  ui.stack_pop("wrapping")
+end
+
 --- @param size? integer
 ui.start_font = function(size)
   size = size or 20
@@ -671,8 +682,10 @@ end)
 --- @param max_w integer
 --- @return integer h
 ui.predict_text_size = function(text, max_w)
+  local font_height = context.font:getHeight()
+  if not context.wrapping then return font_height * LINE_K end
   local wrapped = wrap(text, context.font, 0, max_w)
-  return #wrapped * context.font:getHeight() * LINE_K
+  return #wrapped * font_height * LINE_K
 end
 
 --- @param text any
@@ -682,7 +695,12 @@ ui.text = function(text, ...)
   local font = context.font
   local alignment = context.alignment
 
-  local wrapped = wrap(text, context.font, context.cursor_x - context.frame.x, context.frame.w)
+  local wrapped
+  if context.wrapping then
+    wrapped = wrap(text, context.font, context.cursor_x - context.frame.x, context.frame.w)
+  else
+    wrapped = {text}
+  end
 
   local h = font:getHeight()
   for i, line in ipairs(wrapped) do

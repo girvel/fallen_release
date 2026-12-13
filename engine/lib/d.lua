@@ -218,10 +218,10 @@ methods.simplified = function(self)
   return ("%s–%s"):format(self:min(), self:max())
 end
 
---- @alias roll.crit_type "nat_20"|"nat_1"
+--- @alias d.crit_type "nat_20"|"nat_1"
 
 --- @return integer
---- @return roll.crit_type?
+--- @return d.crit_type?
 methods.roll = function(self)
   local result = 0
   local repr = ""
