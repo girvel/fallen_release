@@ -233,8 +233,16 @@ local FAILURE = sound.multiple("engine/assets/sounds/check_failed")
 --- @param dc integer difficulty class
 --- @return boolean
 creature.methods.ability_check_precog = function(self, to_check, dc)
-  local result = self:get_roll(to_check):roll()
-  local success = result >= dc
+  local result, crit_type = self:get_roll(to_check):roll()
+  local success
+  if crit_type == "nat_20" then
+    success = true
+  elseif crit_type == "nat_1" then
+    success = false
+  else
+    success = result >= dc
+  end
+
   Log.debug(
     "%s %s %s / %s | Ability check for %s",
     to_check:utf_upper(), success and "+" or "-", result, dc, self

@@ -1005,7 +1005,7 @@ rolling.check = function(this_roll, to_check, dc)
   Log.debug("%s = %s", repr, scene.current_value)
 
   -- NEXT log crits as !
-  Log.info(
+  Log.debug(
     "%s %s/%s (%s) | Ability check",
     to_check:utf_upper(), scene.current_value, dc, scene.result and "+" or "-"
   )
