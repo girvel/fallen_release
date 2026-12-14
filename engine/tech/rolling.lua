@@ -716,12 +716,16 @@ end
 rolling.can_handle = function(this_roll)
   if #this_roll.reroll > 0 then return false end
 
+  local at_least_one_dice = false
   for _, part in ipairs(this_roll.parts) do
     if part.sides_n > 1 then
+      at_least_one_dice = true
       if part.dice_n ~= 1 then return false end
       if part.sides_n ~= 20 and part.sides_n ~= 4 then return false end
     end
   end
+
+  if not at_least_one_dice then return false end
 
   return true
 end
@@ -850,6 +854,7 @@ rolling.check = function(this_roll, to_check, dc)
     ::continue::
   end
 
+  local repr = ""
   for dice_i, dice in ipairs(this_roll.parts) do
     if dice.sides_n <= 1 then goto continue end
 
@@ -857,7 +862,7 @@ rolling.check = function(this_roll, to_check, dc)
     for _, object in ipairs(dice_matching[dice]) do
       local key_min = math.huge
       local face_i = 10
-      local rot = object.rot -- NEXT implement for multiple dice
+      local rot = object.rot
       for i, face in ipairs(object.prototype.faces) do
         local a = V(unpack(object.prototype.vertices[face[1]]))
         local b = V(unpack(object.prototype.vertices[face[2]]))
@@ -906,8 +911,19 @@ rolling.check = function(this_roll, to_check, dc)
         scene.result = false
       end
     end
-
     scene.current_value = scene.current_value + part_result
+
+    local ADVANTAGE_CHAR = "↑"
+    local DISADVANTAGE_CHAR = "↓"
+
+    if dice_i > 1 then repr = repr.." + " end
+    repr = repr..part_result.." (d"..dice.sides_n
+    if dice.advantage > 0 then repr = repr..ADVANTAGE_CHAR end
+    if dice.advantage < 0 then repr = repr..DISADVANTAGE_CHAR end
+    if dice.comment then
+      repr = repr..", "..dice.comment
+    end
+    repr = repr..")"
     ::continue::
   end
 
@@ -938,47 +954,58 @@ rolling.check = function(this_roll, to_check, dc)
 
   if not scene.crit_type then
     for _, dice in ipairs(this_roll.parts) do
-      if dice.sides_n == 1 then
-        scene.current_value = scene.current_value + dice.dice_n
+      if dice.sides_n ~= 1 then goto continue end
+      scene.current_value = scene.current_value + dice.dice_n
 
-        local bonus = {}
-        if dice.comment then
-          bonus.text = ("%+d: %s"):format(dice.dice_n, dice.comment)
-        else
-          bonus.text = ("%+d"):format(dice.dice_n)
-        end
-
-        for _ = 1, 10 do
-          bonus.position = V(
-            Math.clamp(0, main_die_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
-            Math.clamp(0, main_die_center.y + Random.float(-100, 100), sh - BONUS_MAX_H)
-          )
-          for _, existing_bonus in ipairs(scene.bonuses) do
-            if math.abs(bonus.position.x - existing_bonus.position.x) <= BONUS_MAX_W
-              and math.abs(bonus.position.y - existing_bonus.position.y) <= BONUS_MAX_H
-            then
-              goto continue
-            end
-          end
-          do break end
-          ::continue::
-        end
-
-        table.insert(scene.bonuses, bonus)
-
-        t = love.timer.getTime()
-        while love.timer.getTime() - t < 1 do
-          local dt = coroutine.yield()
-          update_graphics(scene, dt)
-        end
+      local bonus = {}
+      if dice.comment then
+        bonus.text = ("%+d: %s"):format(dice.dice_n, dice.comment)
+      else
+        bonus.text = ("%+d"):format(dice.dice_n)
       end
+
+      for _ = 1, 10 do
+        bonus.position = V(
+          Math.clamp(0, main_die_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
+          Math.clamp(0, main_die_center.y + Random.float(-100, 100), sh - BONUS_MAX_H)
+        )
+        for _, existing_bonus in ipairs(scene.bonuses) do
+          if math.abs(bonus.position.x - existing_bonus.position.x) <= BONUS_MAX_W
+            and math.abs(bonus.position.y - existing_bonus.position.y) <= BONUS_MAX_H
+          then
+            goto continue_inner
+          end
+        end
+        do break end
+        ::continue_inner::
+      end
+
+      table.insert(scene.bonuses, bonus)
+      if dice.dice_n < 0 then
+        repr = repr.." - "..math.abs(dice.dice_n)
+      else
+        repr = repr.." + "..dice.dice_n
+      end
+      if dice.comment then
+        repr = repr.." ("..dice.comment..")"
+      end
+
+      t = love.timer.getTime()
+      while love.timer.getTime() - t < 1 do
+        local dt = coroutine.yield()
+        update_graphics(scene, dt)
+      end
+
+      ::continue::
     end
 
     scene.result = scene.current_value >= dc
   end
 
+  Log.debug("%s = %s", repr, scene.current_value)
+
   -- NEXT log crits as !
-  Log.debug(
+  Log.info(
     "%s %s/%s (%s) | Ability check",
     to_check:utf_upper(), scene.current_value, dc, scene.result and "+" or "-"
   )
