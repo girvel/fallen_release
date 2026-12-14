@@ -122,7 +122,6 @@ end, ...)
 --- @field result boolean?
 
 --- @class rolling.prototype
---- @field texture love.Image
 --- @field vertices number[][]
 --- @field texture_vertices number[][]
 --- @field faces integer[][]
@@ -205,6 +204,8 @@ end
 
 if hot_reload.is_reloading then rolling.init() end
 
+local dice_texture = love.graphics.newImage("engine/assets/textures/dice.png")
+
 local d4 do
   local top_y = 1.4
   local eq_y = -0.3
@@ -212,8 +213,6 @@ local d4 do
   local r = 0.8
 
   d4 = {
-    texture = love.graphics.newImage("engine/assets/textures/d4.png"),
-
     vertices = {
       { 0, top_y,  0},
       { r,  eq_y,  0},
@@ -272,7 +271,7 @@ local d4 do
     {0, 0, 1},
   }
 
-  local tw, th = d4.texture:getDimensions()
+  local tw, th = dice_texture:getDimensions()
 
   d4.mesh_vertices = Table.new(#d4.faces * 3, 0)
   for face_i, face in ipairs(d4.faces) do
@@ -297,8 +296,6 @@ end
 local F = (1 + math.sqrt(5)) / 2  -- Golden ratio
 local d20 do
   d20 = {
-    texture = love.graphics.newImage("engine/assets/textures/d20.png"),
-
     vertices = {
       {-1,  F,  0},
       {1,  F,  0},
@@ -382,7 +379,7 @@ local d20 do
     {0, 0, 1},
   }
 
-  local tw, th = d20.texture:getDimensions()
+  local tw, th = dice_texture:getDimensions()
 
   local N = die_r_meters / math.sqrt(1 + F*F)
   d20.mesh_vertices = Table.new(#d20.faces * 3, 0)
@@ -444,7 +441,7 @@ end
 --- @return rolling.die
 local add_d = function(list, prototype)
   local mesh = love.graphics.newMesh(default_mesh_format, prototype.mesh_vertices, "triangles", "static")
-  mesh:setTexture(prototype.texture)
+  mesh:setTexture(dice_texture)
 
   local body = ode.dBodyCreate(world)
   local w, h = love.graphics.getDimensions()
