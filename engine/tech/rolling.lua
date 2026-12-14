@@ -126,6 +126,10 @@ end, ...)
 --- @field vertices number[][]
 --- @field texture_vertices number[][]
 --- @field faces integer[][]
+--- @field face_values? integer[]
+--- @field mesh_vertices number[][]
+--- @field ode_vertices userdata
+--- @field ode_indices userdata
 
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader
@@ -240,6 +244,8 @@ local d4 do
       {6, 3, 4, 7, 7, 7},
       {6, 4, 5, 7, 7, 7},
     },
+
+    face_values = {1, 2, 3, 4, 1, 2, 3, 4},
   }
 
   local max_len = math.max(top_y, math.sqrt(r * r + eq_y * eq_y), math.abs(bot_y))
@@ -434,7 +440,7 @@ local update_model = function(model, pos, rot)
 end
 
 --- @param list rolling.die[]
---- @param prototype table
+--- @param prototype rolling.prototype
 --- @return rolling.die
 local add_d = function(list, prototype)
   local mesh = love.graphics.newMesh(default_mesh_format, prototype.mesh_vertices, "triangles", "static")
@@ -890,7 +896,8 @@ rolling.check = function(this_roll, to_check, dc)
           end
         end
       end
-      table.insert(die_results, face_i)
+      local map = object.prototype.face_values
+      table.insert(die_results, map and map[face_i] or face_i)
     end
 
     local part_result
@@ -1007,7 +1014,7 @@ rolling.check = function(this_roll, to_check, dc)
   -- NEXT log crits as !
   Log.debug(
     "%s %s/%s (%s) | Ability check",
-    to_check:utf_upper(), scene.current_value, dc, scene.result and "+" or "-"
+    to_check:utf_sub(1, 3):utf_upper(), scene.current_value, dc, scene.result and "+" or "-"
   )
 
   t = love.timer.getTime()

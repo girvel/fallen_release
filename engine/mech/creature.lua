@@ -244,8 +244,8 @@ creature.methods.ability_check_precog = function(self, to_check, dc)
   end
 
   Log.debug(
-    "%s %s %s / %s | Ability check for %s",
-    to_check:utf_upper(), success and "+" or "-", result, dc, self
+    "%s (%s) %s / %s | Ability check for %s",
+    to_check:utf_sub(1, 3):utf_upper(), success and "+" or "-", result, dc, self
   )
   return success
 end
