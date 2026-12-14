@@ -187,6 +187,7 @@ rolling.init = function()
       const vec4 number_color = vec4(.93, .93, .93, 1);
 
       if (any(lessThan(v_barycentric, pixel_thickness / 2))) return %COLOR_LINE%;
+      if (1 - it.r < .01 && it.g < .01 && it.b < .01) return %COLOR_MAIN%;
       if (abs(v_is_highlighted - 1.) <= 0.45) {
         vec3 v = distance(number_color, it) <= .01 ? vec3(.97, .90, .70) : it.rgb;
         const vec3 luminance_factor = vec3(0.2126, 0.7152, 0.0722);
@@ -199,6 +200,7 @@ rolling.init = function()
     #endif
   ]])
     :gsub("%%COLOR_LINE%%", vec4("#ededed"))
+    :gsub("%%COLOR_MAIN%%", vec4("#943ca6"))
   shader = love.graphics.newShader(shader_code)
 end
 
