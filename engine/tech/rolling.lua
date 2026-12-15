@@ -868,6 +868,7 @@ rolling.check = function(this_roll, to_check, dc)
     ::continue::
   end
 
+  local main_die_center
   local repr = ""
   for dice_i, dice in ipairs(this_roll.parts) do
     if dice.sides_n <= 1 then goto continue end
@@ -924,6 +925,8 @@ rolling.check = function(this_roll, to_check, dc)
       end
     end
 
+    main_die_center = die_center
+
     local ADVANTAGE_CHAR = "↑"
     local DISADVANTAGE_CHAR = "↓"
 
@@ -973,9 +976,6 @@ rolling.check = function(this_roll, to_check, dc)
     end
     ::continue::
   end
-
-  -- NEXT main die is the d20 that ended up being used
-  local main_die_center = V(to_screen(scene.dice[1].model))
 
   if not scene.crit_type then
     for _, dice in ipairs(this_roll.parts) do
