@@ -88,11 +88,15 @@ hot_reload.once(function()
     dJointID dJointCreateContact(dWorldID, dJointGroupID, const dContact*);
     void dJointAttach(dJointID, dBodyID body1, dBodyID body2);
     
+    // Geoms
     dBodyID dGeomGetBody(dGeomID geom);
     dTriMeshDataID dGeomTriMeshDataCreate();
     void dGeomTriMeshDataBuildSingle(dTriMeshDataID g, 
                                      const void* Vertices, int VertexStride, int VertexCount, 
                                      const void* Indices, int IndexCount, int TriStride);
+    void dGeomPlaneSetParams(dGeomID plane, dReal a, dReal b, dReal c, dReal d);
+
+    // TriMeshes
     dGeomID dCreateTriMesh(dSpaceID space, dTriMeshDataID Data,
                            void* Callback, void* ArrayCallback, void* RayCallback);
     void dGeomTriMeshDataPreprocess(dTriMeshDataID g);
@@ -131,7 +135,7 @@ end, ...)
 --- @field ode_indices userdata
 
 local ode = ffi_fix.load("libode")
-local world, space, contact_group, shader
+local world, space, contact_group, shader, walls
 
 local die_r = 64
 local fall_h = 128 * 4
@@ -158,6 +162,14 @@ rolling.init = function()
   space = ode.dHashSpaceCreate(nil)
   contact_group = ode.dJointGroupCreate(0)
   ode.dCreatePlane(space, 0, 0, 1, 0)
+
+  local w, h = love.graphics.getDimensions()
+  walls = {
+    ode.dCreatePlane(space, 1, 0, 0, 0),
+    ode.dCreatePlane(space, -1, 0, 0, -w * to_physics),
+    ode.dCreatePlane(space, 0, 1, 0, 0),
+    ode.dCreatePlane(space, 0, -1, 0, -h * to_physics),
+  }
 
   local vec4 = function(hexstr)
     local v = Vector.hex(hexstr)
@@ -840,11 +852,8 @@ rolling.check = function(this_roll, to_check, dc)
   end
 
   w, h = love.graphics.getDimensions()
-  ode.dCreatePlane(space, 1, 0, 0, 0)
-  ode.dCreatePlane(space, -1, 0, 0, -w * to_physics)
-  ode.dCreatePlane(space, 0, 1, 0, 0)
-  ode.dCreatePlane(space, 0, -1, 0, -h * to_physics)
-
+  ode.dGeomPlaneSetParams(walls[2], -1, 0, 0, -w * to_physics)
+  ode.dGeomPlaneSetParams(walls[4], 0, -1, 0, -h * to_physics)
   scene.current_value = 0
 
   local elapsed = 0
