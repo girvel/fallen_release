@@ -118,7 +118,7 @@ end, ...)
 --- @field to_check ability|skill
 --- @field current_value integer?
 --- @field crit_type d.crit_type?
---- @field bonuses {position: vector, text: string}[]
+--- @field bonuses {position: vector, text: string, font_size?: number}[]
 --- @field result boolean?
 
 --- @class rolling.prototype
@@ -139,6 +139,16 @@ local die_r_meters = .5
 
 local to_physics = die_r_meters / die_r
 local fall_h_meters = fall_h * to_physics
+
+local camera_distance = 400
+
+local to_screen = function(model)
+  local perspective = camera_distance / (camera_distance - model[12])
+  local w, h = love.graphics.getDimensions()
+  local x = w/2 + (model[4] / to_physics) * perspective
+  local y = h/2 + (model[8] / to_physics) * perspective
+  return x, y
+end
 
 rolling.init = function()
   ode.dInitODE()
@@ -637,8 +647,8 @@ local update_graphics = function(scene, dt)
   love.graphics.draw(scene.canvas_pair[1])
 
   if scene.result == nil then
-    ui.start_font(40)
     ui.start_color(colors.yellow)
+    ui.start_wrapping(false)
       local bonuses_n = #scene.bonuses
       if bonuses_n ~= bonuses_n_prev then
         bonus_animation_t0 = love.timer.getTime()
@@ -654,21 +664,21 @@ local update_graphics = function(scene, dt)
 
       for i, bonus in ipairs(scene.bonuses) do
         local x, y = unpack(bonus.position)
+        local font_size = bonus.font_size or 40
+        if i == bonuses_n and bonus_animation_t0 then
+          font_size = font_size + font_size/2 * (1 - rt/POP_DURATION)
+        end
+
         ui.start_frame(x, y, BONUS_MAX_W)
-          local is_animated = i == bonuses_n and bonus_animation_t0
-          if is_animated then
-            ui.start_font(40 + 15 * (1 - rt/POP_DURATION))
-          end
+        ui.start_font(font_size)
           ui.text(bonus.text)
-          if is_animated then
-            ui.finish_font()
-          end
+        ui.finish_font()
         ui.finish_frame()
 
         bonus.position = bonus.position + V(0, -50) * dt
       end
+    ui.finish_wrapping()
     ui.finish_color()
-    ui.finish_font()
   else
     if result_prev ~= scene.result then
       result_animation_t0 = love.timer.getTime()
@@ -750,7 +760,6 @@ rolling.check = function(this_roll, to_check, dc)
 
   local aspect = w / h
   local near, far = 1, 10000
-  local camera_distance = 400
   local f = (2 * camera_distance) / (h * to_physics)
   local projection = {
     f / aspect, 0, 0, 0,
@@ -864,6 +873,7 @@ rolling.check = function(this_roll, to_check, dc)
     if dice.sides_n <= 1 then goto continue end
 
     local die_results = {}
+    local die_centers = {}
     for _, object in ipairs(dice_matching[dice]) do
       local key_min = math.huge
       local face_i = 10
@@ -897,27 +907,22 @@ rolling.check = function(this_roll, to_check, dc)
       end
       local map = object.prototype.face_values
       table.insert(die_results, map and map[face_i] or face_i)
+      table.insert(die_centers, V(to_screen(object.model)))
     end
 
-    local part_result
-    if dice.advantage == 0 then
-      part_result = die_results[1]
-    elseif dice.advantage > 0 then
-      part_result = math.max(unpack(die_results))
-    else
-      part_result = math.min(unpack(die_results))
-    end
-
-    if dice_i == 1 then
-      if part_result == 20 then
-        scene.crit_type = "nat_20"
-        scene.result = true
-      elseif part_result == 1 then
-        scene.crit_type = "nat_1"
-        scene.result = false
+    local part_result = die_results[1]
+    local die_center = die_centers[1]
+    if dice.advantage > 0 then
+      if die_results[2] > part_result then
+        part_result = die_results[2]
+        die_center = die_centers[2]
+      end
+    elseif dice.advantage < 0 then
+      if die_results[2] < part_result then
+        part_result = die_results[2]
+        die_center = die_centers[2]
       end
     end
-    scene.current_value = scene.current_value + part_result
 
     local ADVANTAGE_CHAR = "↑"
     local DISADVANTAGE_CHAR = "↓"
@@ -930,46 +935,62 @@ rolling.check = function(this_roll, to_check, dc)
       repr = repr..", "..dice.comment
     end
     repr = repr..")"
+
+    if dice_i == 1 then
+      if part_result == 20 then
+        scene.crit_type = "nat_20"
+        scene.result = true
+        break
+      elseif part_result == 1 then
+        scene.crit_type = "nat_1"
+        scene.result = false
+        break
+      end
+    end
+
+    scene.current_value = scene.current_value + part_result
+
+    do
+      local bonus = {
+        text = tostring(part_result),
+        position = die_center,
+      }
+      if dice_i == 1 then
+        bonus.font_size = 60
+      else
+        bonus.text = "+"..bonus.text
+        if dice.comment then
+          bonus.text = bonus.text.." ("..dice.comment..")"
+        end
+      end
+      table.insert(scene.bonuses, bonus)
+    end
+
+    t = love.timer.getTime()
+    while love.timer.getTime() - t < 1 do
+      local dt = coroutine.yield()
+      update_graphics(scene, dt)
+    end
     ::continue::
   end
 
-  -- NEXT fix highlighting
-  local duration = 1.
-  shader:send("highlighted_face", 21)
-  shader:send("highlighted_duration", duration)
-  shader:send("highlighted_duration", duration)
-  elapsed = 0
-  while true do
-    shader:send("highlighted_t", elapsed)
-    local dt = coroutine.yield()
-    elapsed = elapsed + dt
-    if elapsed >= duration then break end
-    update_graphics(scene, dt)
-  end
-
   -- NEXT main die is the d20 that ended up being used
-  local main_die_center do
-    local pos = scene.dice[1].pos
-    main_die_center = V(
-      pos[0] / to_physics,
-      pos[1] / to_physics
-    )
-  end
-
-  local sw, sh = love.graphics.getDimensions()
+  local main_die_center = V(to_screen(scene.dice[1].model))
 
   if not scene.crit_type then
     for _, dice in ipairs(this_roll.parts) do
       if dice.sides_n ~= 1 then goto continue end
       scene.current_value = scene.current_value + dice.dice_n
 
-      local bonus = {}
+      local text
       if dice.comment then
-        bonus.text = ("%+d: %s"):format(dice.dice_n, dice.comment)
+        text = ("%+d: %s"):format(dice.dice_n, dice.comment)
       else
-        bonus.text = ("%+d"):format(dice.dice_n)
+        text = ("%+d"):format(dice.dice_n)
       end
+      local bonus = {text = text}
 
+      local sw, sh = love.graphics.getDimensions()
       for _ = 1, 10 do
         bonus.position = V(
           Math.clamp(0, main_die_center.x + Random.float(-100, 100), sw - BONUS_MAX_W),
@@ -987,6 +1008,7 @@ rolling.check = function(this_roll, to_check, dc)
       end
 
       table.insert(scene.bonuses, bonus)
+
       if dice.dice_n < 0 then
         repr = repr.." - "..math.abs(dice.dice_n)
       else
