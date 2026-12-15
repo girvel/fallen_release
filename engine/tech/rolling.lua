@@ -1041,10 +1041,20 @@ rolling.check = function(this_roll, to_check, dc)
 
   Log.debug("%s = %s", repr, scene.current_value)
 
-  -- NEXT log crits as !
+  local value
+  if scene.crit_type == "nat_20" then
+    value = "20!"
+  elseif scene.crit_type == "nat_1" then
+    value = "1!"
+  else
+    value = scene.current_value
+  end
   Log.debug(
     "%s %s/%s (%s) | Ability check",
-    to_check:utf_sub(1, 3):utf_upper(), scene.current_value, dc, scene.result and "+" or "-"
+    to_check:utf_sub(1, 3):utf_upper(),
+    value,
+    dc,
+    scene.result and "+" or "-"
   )
 
   t = love.timer.getTime()
