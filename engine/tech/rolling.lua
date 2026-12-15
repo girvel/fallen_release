@@ -6,6 +6,39 @@ local ffi_fix = require("engine.tech.ffi_fix")
 local ffi = require("ffi")
 local rolling = {}
 
+--- @class rolling.die
+--- @field mesh love.Mesh
+--- @field model number[]
+--- @field pos number[]
+--- @field rot number[]
+--- @field body userdata
+--- @field geom userdata
+--- @field tri_data userdata
+--- @field prototype rolling.prototype
+
+--- @class rolling.scene
+--- @field dice rolling.die[]
+--- @field canvas_pair {[1]: love.Canvas, depthstencil: love.Canvas}
+--- @field dc integer
+--- @field to_check ability|skill
+--- @field current_value integer?
+--- @field crit_type d.crit_type?
+--- @field bonuses {position: vector, text: string, font_size?: number}[]
+--- @field result boolean?
+
+--- @class rolling.prototype
+--- @field vertices number[][]
+--- @field texture_vertices number[][]
+--- @field faces integer[][]
+--- @field face_values? integer[]
+--- @field mesh_vertices number[][]
+--- @field ode_vertices userdata
+--- @field ode_indices userdata
+
+----------------------------------------------------------------------------------------------------
+-- [SECTION] Physics
+----------------------------------------------------------------------------------------------------
+
 hot_reload.once(function()
   ffi.cdef [[
     typedef float dReal;
@@ -105,35 +138,6 @@ hot_reload.once(function()
   ]]
 end, ...)
 
---- @class rolling.die
---- @field mesh love.Mesh
---- @field model number[]
---- @field pos number[]
---- @field rot number[]
---- @field body userdata
---- @field geom userdata
---- @field tri_data userdata
---- @field prototype rolling.prototype
-
---- @class rolling.scene
---- @field dice rolling.die[]
---- @field canvas_pair {[1]: love.Canvas, depthstencil: love.Canvas}
---- @field dc integer
---- @field to_check ability|skill
---- @field current_value integer?
---- @field crit_type d.crit_type?
---- @field bonuses {position: vector, text: string, font_size?: number}[]
---- @field result boolean?
-
---- @class rolling.prototype
---- @field vertices number[][]
---- @field texture_vertices number[][]
---- @field faces integer[][]
---- @field face_values? integer[]
---- @field mesh_vertices number[][]
---- @field ode_vertices userdata
---- @field ode_indices userdata
-
 local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader, walls
 
@@ -227,6 +231,74 @@ rolling.init = function()
 end
 
 if hot_reload.is_reloading then rolling.init() end
+
+local collision_mode do
+  local dContactBounce = 0x0004
+  local dContactApprox1 = 0x3000
+  local dContactRolling = 0x2000
+  collision_mode = bit.bor(dContactBounce, dContactApprox1, dContactRolling)
+end
+
+local collision_callback = ffi.cast("void (*)(void *, dGeomID, dGeomID)", function(data, a, b)
+  local contacts = ffi.new("dContact[4]")
+  local contacts_n = ode.dCollide(a, b, 4, contacts[0].geom, ffi.sizeof("dContact"))
+
+  for i = 0, contacts_n - 1 do
+    local contact = contacts[i]
+    contact.surface.mode = collision_mode
+    contact.surface.mu = 0.6  -- plastic on wood
+    contact.surface.bounce = .35
+    contact.surface.bounce_vel = .1
+    contact.surface.rho = .01
+    contact.surface.rho2 = .01
+    contact.surface.rhoN = .01
+
+    local joint = ode.dJointCreateContact(world, contact_group, contact)
+    ode.dJointAttach(joint, ode.dGeomGetBody(a), ode.dGeomGetBody(b))
+  end
+end)
+
+local update_model = function(model, pos, rot)
+  local w, h = love.graphics.getDimensions()
+  local half_w = w * to_physics / 2
+  local half_h = h * to_physics / 2
+
+  model[1] = rot[0]
+  model[2] = rot[1]
+  model[3] = rot[2]
+
+  model[5] = rot[4]
+  model[6] = rot[5]
+  model[7] = rot[6]
+
+  model[9] = rot[8]
+  model[10] = rot[9]
+  model[11] = rot[10]
+
+  model[4] = pos[0] - half_w
+  model[8] = pos[1] - half_h
+  model[12] = pos[2]
+end
+
+--- @param scene rolling.scene
+--- @param dt number
+local update_physics = function(scene, dt)
+  ode.dSpaceCollide(space, nil, collision_callback)
+  ode.dWorldStep(world, dt)
+  ode.dJointGroupEmpty(contact_group)
+  for _, die in ipairs(scene.dice) do
+    die.pos = ode.dBodyGetPosition(die.body)
+    die.rot = ode.dBodyGetRotation(die.body)
+
+    update_model(die.model, die.pos, die.rot)
+  end
+end
+
+jit.off(update_physics)
+
+----------------------------------------------------------------------------------------------------
+-- [SECTION] Dice
+----------------------------------------------------------------------------------------------------
 
 local dice_texture = love.graphics.newImage("engine/assets/textures/dice.png")
 
@@ -438,28 +510,6 @@ local default_mesh_format = {
   {"FaceI", "float", 1},
 }
 
-local update_model = function(model, pos, rot)
-  local w, h = love.graphics.getDimensions()
-  local half_w = w * to_physics / 2
-  local half_h = h * to_physics / 2
-
-  model[1] = rot[0]
-  model[2] = rot[1]
-  model[3] = rot[2]
-
-  model[5] = rot[4]
-  model[6] = rot[5]
-  model[7] = rot[6]
-
-  model[9] = rot[8]
-  model[10] = rot[9]
-  model[11] = rot[10]
-
-  model[4] = pos[0] - half_w
-  model[8] = pos[1] - half_h
-  model[12] = pos[2]
-end
-
 --- @param list rolling.die[]
 --- @param prototype rolling.prototype
 --- @return rolling.die
@@ -539,45 +589,46 @@ local remove_d = function(die)
   die.tri_data = nil
 end
 
-local collision_mode do
-  local dContactBounce = 0x0004
-  local dContactApprox1 = 0x3000
-  local dContactRolling = 0x2000
-  collision_mode = bit.bor(dContactBounce, dContactApprox1, dContactRolling)
+--- @param die rolling.die
+--- @return number
+local get_face = function(die)
+  local key_min = math.huge
+  local face_i = 10
+  local rot = die.rot
+  for i, face in ipairs(die.prototype.faces) do
+    local a = V(unpack(die.prototype.vertices[face[1]]))
+    local b = V(unpack(die.prototype.vertices[face[2]]))
+    local c = V(unpack(die.prototype.vertices[face[3]]))
+
+    local ab = b - a
+    local ac = c - a
+
+    local n = ab:cross(ac)
+
+    -- Rotation matrix =
+    -- [ rot[0]  rot[1]  rot[2]  ]
+    -- [ rot[4]  rot[5]  rot[6]  ]
+    -- [ rot[8]  rot[9]  rot[10] ]
+
+    local nx = rot[0] * n.x + rot[1] * n.y + rot[2] * n.z
+    local ny = rot[4] * n.x + rot[5] * n.y + rot[6] * n.z
+    local nz = rot[8] * n.x + rot[9] * n.y + rot[10] * n.z
+
+    if nz > 0 then
+      local key = math.abs(nx) + math.abs(ny)
+      if key < key_min then
+        key_min = key
+        face_i = i
+      end
+    end
+  end
+  local map = die.prototype.face_values
+  return map and map[face_i] or face_i
 end
 
-local collision_callback = ffi.cast("void (*)(void *, dGeomID, dGeomID)", function(data, a, b)
-  local contacts = ffi.new("dContact[4]")
-  local contacts_n = ode.dCollide(a, b, 4, contacts[0].geom, ffi.sizeof("dContact"))
-
-  for i = 0, contacts_n - 1 do
-    local contact = contacts[i]
-    contact.surface.mode = collision_mode
-    contact.surface.mu = 0.6  -- plastic on wood
-    contact.surface.bounce = .35
-    contact.surface.bounce_vel = .1
-    contact.surface.rho = .01
-    contact.surface.rho2 = .01
-    contact.surface.rhoN = .01
-
-    local joint = ode.dJointCreateContact(world, contact_group, contact)
-    ode.dJointAttach(joint, ode.dGeomGetBody(a), ode.dGeomGetBody(b))
-  end
-end)
-
---- @param scene rolling.scene
---- @param dt number
-local update_physics = function(scene, dt)
-  ode.dSpaceCollide(space, nil, collision_callback)
-  ode.dWorldStep(world, dt)
-  ode.dJointGroupEmpty(contact_group)
-  for _, die in ipairs(scene.dice) do
-    die.pos = ode.dBodyGetPosition(die.body)
-    die.rot = ode.dBodyGetRotation(die.body)
-
-    update_model(die.model, die.pos, die.rot)
-  end
-end
+----------------------------------------------------------------------------------------------------
+-- [SECTION] Graphics
+----------------------------------------------------------------------------------------------------
 
 local value_prev, value_animation_t0
 local bonuses_n_prev, bonus_animation_t0
@@ -738,6 +789,10 @@ local update_graphics = function(scene, dt)
   result_prev = scene.result
 end
 
+----------------------------------------------------------------------------------------------------
+-- [SECTION] API
+----------------------------------------------------------------------------------------------------
+
 --- @param this_roll d.roll
 --- @return boolean
 rolling.can_handle = function(this_roll)
@@ -836,6 +891,7 @@ rolling.check = function(this_roll, to_check, dc)
     update_model(object.model, pos, rot)
   end
 
+  -- START SCREEN --
   local started = false
   while not started do
     local dt = coroutine.yield()
@@ -886,6 +942,7 @@ rolling.check = function(this_roll, to_check, dc)
     ::continue::
   end
 
+  -- DICE RESULTS ANIMATION --
   local main_die_center
   local repr = ""
   for dice_i, dice in ipairs(this_roll.parts) do
@@ -894,38 +951,7 @@ rolling.check = function(this_roll, to_check, dc)
     local die_results = {}
     local die_centers = {}
     for _, object in ipairs(dice_matching[dice]) do
-      local key_min = math.huge
-      local face_i = 10
-      local rot = object.rot
-      for i, face in ipairs(object.prototype.faces) do
-        local a = V(unpack(object.prototype.vertices[face[1]]))
-        local b = V(unpack(object.prototype.vertices[face[2]]))
-        local c = V(unpack(object.prototype.vertices[face[3]]))
-
-        local ab = b - a
-        local ac = c - a
-
-        local n = ab:cross(ac)
-
-        -- Rotation matrix =
-        -- [ rot[0]  rot[1]  rot[2]  ]
-        -- [ rot[4]  rot[5]  rot[6]  ]
-        -- [ rot[8]  rot[9]  rot[10] ]
-
-        local nx = rot[0] * n.x + rot[1] * n.y + rot[2] * n.z
-        local ny = rot[4] * n.x + rot[5] * n.y + rot[6] * n.z
-        local nz = rot[8] * n.x + rot[9] * n.y + rot[10] * n.z
-
-        if nz > 0 then
-          local key = math.abs(nx) + math.abs(ny)
-          if key < key_min then
-            key_min = key
-            face_i = i
-          end
-        end
-      end
-      local map = object.prototype.face_values
-      table.insert(die_results, map and map[face_i] or face_i)
+      table.insert(die_results, get_face(object))
       table.insert(die_centers, V(to_screen(object.model)))
     end
 
@@ -995,6 +1021,7 @@ rolling.check = function(this_roll, to_check, dc)
     ::continue::
   end
 
+  -- BONUSES ANIMATION --
   if not scene.crit_type then
     for _, dice in ipairs(this_roll.parts) do
       if dice.sides_n ~= 1 then goto continue end
@@ -1066,6 +1093,7 @@ rolling.check = function(this_roll, to_check, dc)
     scene.result and "+" or "-"
   )
 
+  -- RESULT ANIMATION --
   t = love.timer.getTime()
   while love.timer.getTime() - t < 2 do
     update_graphics(scene, coroutine.yield())
@@ -1076,8 +1104,6 @@ rolling.check = function(this_roll, to_check, dc)
   end
   return scene.result
 end
-
-jit.off(rolling.check)
 
 hot_reload.mark_as_containing_assets(rolling, ...)
 Ldump.mark(rolling, {}, ...)
