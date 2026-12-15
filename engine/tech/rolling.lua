@@ -856,13 +856,22 @@ rolling.check = function(this_roll, to_check, dc)
   ode.dGeomPlaneSetParams(walls[4], 0, -1, 0, -h * to_physics)
   scene.current_value = 0
 
+  -- DICE ROLLING ITSELF --
+  local skipping = false
   local elapsed = 0
   while elapsed < 30 do
-    local dt = coroutine.yield()
-    elapsed = elapsed + dt
-
+    local dt
+    if skipping then
+      dt = 1/60
+    else
+      dt = coroutine.yield()
+      update_graphics(scene, dt)
+      if ui.mousedown_anywhere(1) or ui.keyboard("space") then
+        skipping = true
+      end
+    end
     update_physics(scene, dt)
-    update_graphics(scene, dt)
+    elapsed = elapsed + dt
 
     for _, die in ipairs(scene.dice) do
       local linear_v = ode.dBodyGetLinearVel(die.body)
