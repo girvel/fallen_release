@@ -103,6 +103,7 @@ hot_reload.once(function()
     void dGeomSetBody(dGeomID geom, dBodyID body);
     void dBodySetPosition(dBodyID, dReal x, dReal y, dReal z);
     void dBodySetLinearVel(dBodyID, dReal x, dReal y, dReal z);
+    void dBodySetAngularVel(dBodyID, dReal x, dReal y, dReal z);
     const dReal *dBodyGetPosition(dBodyID);
     const dReal *dBodyGetRotation(dBodyID);
     const dReal *dBodyGetLinearVel(dBodyID);
@@ -539,6 +540,13 @@ local add_d = function(list, prototype)
 
   local v = Vector.one:rotate(Random.float(0, 2 * math.pi)):mul_mut(Random.float(30, 50))
   ode.dBodySetLinearVel(body, v.x, v.y, 0)
+  ode.dBodySetAngularVel(
+    body,
+    Random.float(-2 * math.pi, math.pi),
+    Random.float(-2 * math.pi, math.pi),
+    Random.float(-2 * math.pi, math.pi)
+  )
+
   local mass = ffi.new("dMass")
   ode.dMassSetSphereTotal(mass, 1.0, die_r_meters)
   ode.dBodySetMass(body, mass)
