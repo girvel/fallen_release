@@ -1267,10 +1267,9 @@ return {
           State.runner:remove(self)
           ch.dorm_halfling.interact = nil
 
-          local check = State.player:ability_check("medicine", 12)
+          local check = api.ability_check("medicine", 12)
           sp:start_single_branch(check and 1 or 2)
           if check then
-            xp.reward(State.player, xp.check)
             sp:lines()
 
             api.curtain(.5, Vector.black):wait()
@@ -1288,6 +1287,7 @@ return {
             ch.dorm_halfling.ai = no_op.new()
             health.set_hp(ch.dorm_halfling, ch.dorm_halfling:get_max_hp())
             level.unsafe_move(State.player, ps.dorm_player)
+            State.camera:immediate_center()
             api.curtain(.5, Vector.transparent):wait()
 
             sp:lines()
@@ -1660,7 +1660,7 @@ return {
     end,
 
     _run = function(self, ch, ps, sp)
-      local check = api.ability_check("history", 12)
+      local check = State.player:ability_check("history", 12)
       sp:start_single_branch(check and 1 or 2)
         api.popup(sp:literal(), ps.captain_deck_message)
       sp:finish_single_branch()

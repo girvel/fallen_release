@@ -85,23 +85,6 @@ init_debug = function()
     State.player.xp = xp.for_level[4]
     Kernel.gui:open_menu("creator")
     Kernel.gui._mode:submit()
-
-    State.player:add_condition({
-      life_time = math.huge,
-      codename = "test_acrobatics_advantage",
-      modify_check_roll = function(self, entity, roll, to_check)
-        if to_check == "acrobatics" then
-          roll:shift_advantage(1)
-          roll:add_die(1, 4, "наставление")
-        end
-        return roll
-      end,
-    })
-
-    while true do
-      api.ability_check("acrobatics", 12)
-      async.sleep(1)
-    end
   end)
 end
 
