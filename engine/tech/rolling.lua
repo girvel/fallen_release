@@ -942,6 +942,8 @@ rolling.check = function(this_roll, to_check, dc)
     ::continue::
   end
 
+  skipping = false
+
   -- DICE RESULTS ANIMATION --
   local main_die_center
   local repr = ""
@@ -1013,10 +1015,15 @@ rolling.check = function(this_roll, to_check, dc)
       table.insert(scene.bonuses, bonus)
     end
 
-    t = love.timer.getTime()
-    while love.timer.getTime() - t < 1 do
-      local dt = coroutine.yield()
-      update_graphics(scene, dt)
+    if not skipping then
+      t = love.timer.getTime()
+      while love.timer.getTime() - t < 1 do
+        local dt = coroutine.yield()
+        update_graphics(scene, dt)
+        if ui.mousedown_anywhere(1) or ui.keyboard("space") then
+          skipping = true
+        end
+      end
     end
     ::continue::
   end
@@ -1063,10 +1070,15 @@ rolling.check = function(this_roll, to_check, dc)
         repr = repr.." ("..dice.comment..")"
       end
 
-      t = love.timer.getTime()
-      while love.timer.getTime() - t < 1 do
-        local dt = coroutine.yield()
-        update_graphics(scene, dt)
+      if not skipping then
+        t = love.timer.getTime()
+        while love.timer.getTime() - t < 1 do
+          local dt = coroutine.yield()
+          update_graphics(scene, dt)
+          if ui.mousedown_anywhere(1) or ui.keyboard("space") then
+            skipping = true
+          end
+        end
       end
 
       ::continue::
