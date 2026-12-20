@@ -361,7 +361,6 @@ return {
               sp:lines()
             else
               local check = api.ability_check("athletics", 18)
-              if check then xp.reward(State.player, xp.check) end
               sp:start_single_branch(check and 1 or 2)
               if check then
                 State.player.inventory.hand = nil
@@ -1075,7 +1074,6 @@ return {
               local check = api.ability_check("investigation", 13)
               -- NEXT somehow add advantage if resists Son Mary
               --   maybe like api.ability_check("investigation", 13, "son_mary")
-              if check then xp.reward(State.player, xp.check) end
               sp:start_single_branch(check and 1 or 2)
                 sp:lines(subs)
               sp:finish_single_branch()
@@ -1590,7 +1588,6 @@ return {
         if n == 1 then
           local check = api.ability_check("sleight_of_hand", 14)
           -- NEXT optional disadvantage
-          if check then xp.reward(State.player, xp.check) end
           sp:start_single_branch(check and 1 or 2)
             self:_success()
             sp:lines()

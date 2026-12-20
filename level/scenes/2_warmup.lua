@@ -743,7 +743,6 @@ return {
         local check = api.ability_check("cha", 18)
         sp:start_single_branch(check and 1 or 2)
         if check then
-          xp.reward(State.player, xp.check)
           finish()
 
           ch.guard_a:rotate(Vector.left)
@@ -772,7 +771,6 @@ return {
         local check = api.ability_check("perception", 12)
         sp:start_single_branch(check and 1 or 2)
         if check then
-          xp.reward(State.player, xp.check)
           finish()
 
           sp:lines()
@@ -842,7 +840,6 @@ return {
         if n == 1 then
           sp:lines()
           local check = api.ability_check("history", 8)
-          if check then xp.reward(State.player, xp.check) end
           sp:start_single_branch(check and 1 or 2)
             sp:lines()  -- TODO SFX/SOUND for branch 2
           sp:finish_single_branch()
@@ -854,7 +851,6 @@ return {
           local check = api.ability_check("insight", 12)
           sp:start_single_branch(check and 1 or 2)
             if check then
-              xp.reward(State.player, xp.check)
               sp:lines()
             else
               sp:lines()
@@ -875,7 +871,6 @@ return {
             local check = api.ability_check("intimidation", 12)
             sp:start_single_branch(check and 1 or 2)
             if check then
-              xp.reward(State.player, xp.check)
               sp:lines()
               ch.guard_b:animate("interact"):next(function()
                 State.rails:get_valve()
@@ -1325,7 +1320,6 @@ return {
         sp:start_option(n)
         if n == 1 then
           local check = api.ability_check("medicine", 12)
-          if check then xp.reward(State.player, xp.check) end
           sp:start_single_branch(check and 1 or 2)
             sp:lines()
           sp:finish_single_branch()
