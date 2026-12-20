@@ -136,6 +136,14 @@ hot_reload.once(function()
     void dGeomTriMeshDataPreprocess(dTriMeshDataID g);
     int dGeomTriMeshGetTriangleCount(dGeomID);
     void dGeomTriMeshDataDestroy(dTriMeshDataID);
+
+    typedef void (*dMessageFunction)(int errnum, const char *msg, void *ap);
+    void dSetErrorHandler(dMessageFunction fn);
+    void dSetDebugHandler(dMessageFunction fn);
+    void dSetMessageHandler(dMessageFunction fn);
+
+    int vsnprintf(char *buf, size_t size, const char *fmt, void *ap);
+    int _vsnprintf(char *buf, size_t size, const char *fmt, void *ap);
   ]]
 end, ...)
 
@@ -167,6 +175,20 @@ rolling.init = function()
   space = ode.dHashSpaceCreate(nil)
   contact_group = ode.dJointGroupCreate(0)
   ode.dCreatePlane(space, 0, 0, 1, 0)
+
+  local vsnprintf = ffi.os == "Windows" and ffi.C._vsnprintf or ffi.C.vsnprintf
+  local format_ode_msg = function(msg, ap)
+    local buf = ffi.new("char[1024]")
+    vsnprintf(buf, 1023, msg, ap)
+    buf[1023] = 0
+    return ffi.string(buf)
+  end
+
+  ode.dSetDebugHandler(ffi.cast("dMessageFunction", function() end))
+  ode.dSetMessageHandler(ffi.cast("dMessageFunction", function() end))
+  ode.dSetMessageHandler(ffi.cast("dMessageFunction", function(errnum, msg, ap)
+    Log.error("ODE error %s: %s", errnum, format_ode_msg(msg, ap))
+  end))
 
   local w, h = love.graphics.getDimensions()
   walls = {
