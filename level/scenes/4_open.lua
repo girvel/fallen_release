@@ -51,7 +51,10 @@ return {
           sp:finish_single_branch()
           sp:lines()
           self._nature_check = State.player:ability_check("nature", 18)
-          if self._nature_check then xp.reward(State.player, xp.check) end
+          if self._nature_check then
+            xp.reward(State.player, xp.check * 2)
+            -- x2 because it overrides a check down the line
+          end
           sp:start_single_branch(self._nature_check and 1 or 2)
             sp:lines()
           sp:finish_single_branch()
@@ -106,8 +109,7 @@ return {
                 sp:lines()
                 local o = sp:start_single_option()
                   if o == 1 then
-                    local check = State.player:ability_check("persuasion", 12)
-                    if check then xp.reward(State.player, xp.check) end
+                    local check = api.ability_check("persuasion", 12)
                     sp:start_single_branch(check and 1 or 2)
                       sp:lines()
                     sp:finish_single_branch()
@@ -144,17 +146,16 @@ return {
                 skill = "religion"
                 dc = 10
               else
-                skill = "persuasion"
+                skill = "insight"
                 dc = 12
               end
             sp:finish_single_option()
 
-            local check = self._nature_check or State.player:ability_check(skill, dc)
+            local check = self._nature_check or api.ability_check(skill, dc)
             sp:start_single_branch(check and 1 or 2)
             local skill_subs = {SKILL = translation.skills[skill]:utf_capitalize()}
             if check then
-              sp:lines()
-              xp.reward(State.player, xp.check)
+              sp:lines(skill_subs)
               local suboptions = sp:start_options()
               local looped = true
               while looped do
@@ -210,11 +211,10 @@ return {
             if m == 1 then
               sp:lines()
             else
-              local check = State.player:ability_check("intimidation", 12)
+              local check = api.ability_check("intimidation", 12)
               sp:start_single_branch(check and 1 or 2)
                 sp:lines()
                 if check then
-                  xp.reward(State.player, xp.check)
                   State.rails:notice_flask()
                 elseif State.player.bag.sigs == 0 then
                   State.rails:set_quest("sigi", stages.sigi._0010_search)
@@ -360,7 +360,7 @@ return {
             if m == 1 then
               sp:lines()
             else
-              local check = State.player:ability_check("athletics", 18)
+              local check = api.ability_check("athletics", 18)
               if check then xp.reward(State.player, xp.check) end
               sp:start_single_branch(check and 1 or 2)
               if check then
@@ -1072,8 +1072,9 @@ return {
               sp:lines()
             elseif m == 4 then
               options_2[4] = nil
-              local check = State.player:ability_check("investigation", 13)
-                or State.rails.resists_son_mary and State.player:ability_check("investigation", 13)
+              local check = api.ability_check("investigation", 13)
+              -- NEXT somehow add advantage if resists Son Mary
+              --   maybe like api.ability_check("investigation", 13, "son_mary")
               if check then xp.reward(State.player, xp.check) end
               sp:start_single_branch(check and 1 or 2)
                 sp:lines(subs)
@@ -1587,8 +1588,8 @@ return {
 
         sp:start_option(n)
         if n == 1 then
-          local check = State.player:ability_check("sleight_of_hand", 14)
-            and (not self._disadvantage or State.player:ability_check("sleight_of_hand", 14))
+          local check = api.ability_check("sleight_of_hand", 14)
+          -- NEXT optional disadvantage
           if check then xp.reward(State.player, xp.check) end
           sp:start_single_branch(check and 1 or 2)
             self:_success()
@@ -1606,8 +1607,7 @@ return {
             sp:lines()
             local o = sp:start_single_option()
             if o == 1 then
-              local check = State.player:ability_check("persuasion", 12)
-              if check then xp.reward(State.player, xp.check) end
+              local check = api.ability_check("persuasion", 12)
               sp:start_single_branch(check and 1 or 2)
                 sp:lines()
                 if check then
@@ -1625,7 +1625,7 @@ return {
             sp:lines()
             local o = sp:start_single_option()
             if o == 1 then
-              local check = State.player:ability_check("investigation", 12)
+              local check = api.ability_check("investigation", 12)
               if check then xp.reward(State.player, xp.check) end
               sp:start_single_branch(check and 1 or 2)
                 sp:lines()

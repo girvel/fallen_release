@@ -106,7 +106,7 @@ return {
     end,
   },
 
-  loc_208 = cutscene.make {
+  _200_pipe = cutscene.make {
     enabled = true,
     mode = "sequential",
     screenplay = "assets/screenplay/200_pipe.ms",
@@ -740,7 +740,7 @@ return {
         sp:lines()
         return
       elseif n == 2 then
-        local check = State.player:ability_check("cha", 18)
+        local check = api.ability_check("cha", 18)
         sp:start_single_branch(check and 1 or 2)
         if check then
           xp.reward(State.player, xp.check)
@@ -769,7 +769,7 @@ return {
         end
         sp:finish_single_branch()
       else
-        local check = State.player:ability_check("perception", 12)
+        local check = api.ability_check("perception", 12)
         sp:start_single_branch(check and 1 or 2)
         if check then
           xp.reward(State.player, xp.check)
@@ -841,7 +841,7 @@ return {
         sp:start_option(n)
         if n == 1 then
           sp:lines()
-          local check = State.player:ability_check("history", 8)
+          local check = api.ability_check("history", 8)
           if check then xp.reward(State.player, xp.check) end
           sp:start_single_branch(check and 1 or 2)
             sp:lines()  -- TODO SFX/SOUND for branch 2
@@ -851,7 +851,7 @@ return {
             State.rails:get_valve()
           end)
           sp:lines()
-          local check = State.player:ability_check("insight", 12)
+          local check = api.ability_check("insight", 12)
           sp:start_single_branch(check and 1 or 2)
             if check then
               xp.reward(State.player, xp.check)
@@ -872,7 +872,7 @@ return {
             end
 
             sp:lines()
-            local check = State.player:ability_check("intimidation", 12)
+            local check = api.ability_check("intimidation", 12)
             sp:start_single_branch(check and 1 or 2)
             if check then
               xp.reward(State.player, xp.check)
@@ -1324,7 +1324,7 @@ return {
         local n = api.options(options, true)
         sp:start_option(n)
         if n == 1 then
-          local check = State.player:ability_check("medicine", 12)
+          local check = api.ability_check("medicine", 12)
           if check then xp.reward(State.player, xp.check) end
           sp:start_single_branch(check and 1 or 2)
             sp:lines()
