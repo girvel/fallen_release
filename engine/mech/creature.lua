@@ -195,7 +195,8 @@ end
 --- @param ability_or_skill ability|skill
 --- @return number
 creature.methods.get_modifier = function(self, ability_or_skill)
-  local ability = assert(abilities.skill_bases[ability_or_skill] or ability_or_skill)
+  assert(abilities.skill_bases[ability_or_skill] or abilities.set[ability_or_skill])
+  local ability = abilities.skill_bases[ability_or_skill] or ability_or_skill
   local score = self:get_score(ability)
   local modifier = abilities.get_modifier(score)
   return self:modify("modifier", modifier, ability_or_skill)
@@ -216,8 +217,9 @@ end
 --- @param ability_or_skill ability|skill
 --- @return d.roll
 creature.methods.get_roll = function(self, ability_or_skill)
+  assert(abilities.skill_bases[ability_or_skill] or abilities.set[ability_or_skill])
   local roll = D(20)
-  local base_ability = abilities.skill_bases[ability_or_skill]
+  local base_ability = abilities.skill_bases[ability_or_skill] or ability_or_skill
   roll:add_bonus(
     self:get_modifier(base_ability),
     translation.abilities[base_ability]
