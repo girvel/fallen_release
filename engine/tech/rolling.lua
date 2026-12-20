@@ -151,7 +151,7 @@ local ode = ffi_fix.load("libode")
 local world, space, contact_group, shader, walls
 
 local die_r = 64
-local fall_h = 128 * 4
+local fall_h = 128
 local die_r_meters = .5
 
 local to_physics = die_r_meters / die_r
