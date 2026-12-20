@@ -931,7 +931,9 @@ rolling.check = function(this_roll, to_check, dc)
     ui.start_frame(0, h - 200)
     ui.start_font(64)
     ui.start_alignment("center")
-      if ui.choice({"БРОСИТЬ"}) then started = true end
+      if ui.choice({"БРОСИТЬ"}) or ui.keyboard("return") then
+        started = true
+      end
     ui.finish_alignment()
     ui.finish_font()
     ui.finish_frame()
@@ -942,8 +944,14 @@ rolling.check = function(this_roll, to_check, dc)
   ode.dGeomPlaneSetParams(walls[4], 0, -1, 0, -h * to_physics)
   scene.current_value = 0
 
-  -- DICE ROLLING ITSELF --
   local skipping = false
+  local handle_skipping = function()
+    if ui.mousedown_anywhere(1) or ui.keyboard("space", "return") then
+      skipping = true
+    end
+  end
+
+  -- DICE ROLLING ITSELF --
   local elapsed = 0
   while elapsed < 30 do
     local dt
@@ -952,9 +960,7 @@ rolling.check = function(this_roll, to_check, dc)
     else
       dt = coroutine.yield()
       update_graphics(scene, dt)
-      if ui.mousedown_anywhere(1) or ui.keyboard("space") then
-        skipping = true
-      end
+      handle_skipping()
     end
     update_physics(scene, dt)
     elapsed = elapsed + dt
@@ -1050,9 +1056,7 @@ rolling.check = function(this_roll, to_check, dc)
       while love.timer.getTime() - t < 1 do
         local dt = coroutine.yield()
         update_graphics(scene, dt)
-        if ui.mousedown_anywhere(1) or ui.keyboard("space") then
-          skipping = true
-        end
+        handle_skipping()
       end
     end
     ::continue::
@@ -1105,9 +1109,7 @@ rolling.check = function(this_roll, to_check, dc)
         while love.timer.getTime() - t < 1 do
           local dt = coroutine.yield()
           update_graphics(scene, dt)
-          if ui.mousedown_anywhere(1) or ui.keyboard("space") then
-            skipping = true
-          end
+          handle_skipping()
         end
       end
 
