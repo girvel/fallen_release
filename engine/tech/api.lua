@@ -668,9 +668,9 @@ end
 --- Async when called from a coroutine
 --- @param to_check ability|skill
 --- @param dc integer difficulty class
+--- @param roll? d.roll argument to use if the roll is somehow modified (say, conditional advantage)
 --- @return boolean
-api.ability_check = function(to_check, dc)
-  local roll
+api.ability_check = function(to_check, dc, roll)
   local reason
   local can_use_rolling = false
   if Kernel.gui._mode.type ~= "game" then
@@ -680,7 +680,7 @@ api.ability_check = function(to_check, dc)
   elseif State.model.roll_co then
     reason = "another roll is happening"
   else
-    roll = State.player:get_roll(to_check)
+    roll = roll or State.player:get_roll(to_check)
     if not rolling.can_handle(roll) then
       reason = "rolling does not support the roll "..tostring(roll)
     else

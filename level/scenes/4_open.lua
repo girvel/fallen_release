@@ -512,13 +512,13 @@ return {
       sound.new("assets/sounds/son_mary_spell.mp3"):play()
       sp:lines()
 
-      n = State.player:saving_throw("wis", 18) and 1 or 2
+      State.rails.resists_son_mary = State.player:saving_throw("wis", 18)
+      n = State.rails.resists_son_mary and 1 or 2
       sp:start_single_branch(n)
       if n == 1 then
         -- TODO shader here
         -- SOUND
         sp:lines()
-        State.rails.resists_son_mary = true
       else
         local this_mind_control = State:add(mind_control.new())
         sp:lines()
@@ -1071,9 +1071,11 @@ return {
               sp:lines()
             elseif m == 4 then
               options_2[4] = nil
-              local check = api.ability_check("investigation", 13)
-              -- NEXT somehow add advantage if resists Son Mary
-              --   maybe like api.ability_check("investigation", 13, "son_mary")
+              local roll = State.player:get_roll("investigation")
+              if State.rails.resists_son_mary then
+                roll:shift_advantage(1)
+              end
+              local check = api.ability_check("investigation", 13, roll)
               sp:start_single_branch(check and 1 or 2)
                 sp:lines(subs)
               sp:finish_single_branch()
@@ -1586,8 +1588,11 @@ return {
 
         sp:start_option(n)
         if n == 1 then
-          local check = api.ability_check("sleight_of_hand", 14)
-          -- NEXT optional disadvantage
+          local roll = State.player:get_roll("sleight_of_hand")
+          if self._disadvantage then
+            roll:shift_advantage(-1)
+          end
+          local check = api.ability_check("sleight_of_hand", 14, roll)
           sp:start_single_branch(check and 1 or 2)
             self:_success()
             sp:lines()
@@ -1623,7 +1628,6 @@ return {
             local o = sp:start_single_option()
             if o == 1 then
               local check = api.ability_check("investigation", 12)
-              if check then xp.reward(State.player, xp.check) end
               sp:start_single_branch(check and 1 or 2)
                 sp:lines()
                 if check then
