@@ -695,6 +695,24 @@ local update_graphics = function(scene, dt)
   ui.finish_frame()
   ui.finish_alignment()
 
+  local prev_shader = love.graphics.getShader()
+  love.graphics.setShader(shader)
+  local prev_canvas = love.graphics.getCanvas()
+  love.graphics.setCanvas(scene.canvas_pair)
+  love.graphics.setDepthMode("less", true)
+  love.graphics.clear()
+
+  for _, die in ipairs(scene.dice) do
+    shader:send("model", "row", die.model)
+    love.graphics.draw(die.mesh)
+  end
+
+  love.graphics.setDepthMode("always", false)
+  love.graphics.setShader(prev_shader)
+  love.graphics.setCanvas(prev_canvas)
+
+  love.graphics.draw(scene.canvas_pair[1])
+
   if scene.current_value then
     ui.start_frame(-170, 145, nil, 100)
     ui.start_alignment("center", "center")
@@ -720,24 +738,6 @@ local update_graphics = function(scene, dt)
     ui.finish_alignment()
     ui.finish_frame()
   end
-
-  local prev_shader = love.graphics.getShader()
-  love.graphics.setShader(shader)
-  local prev_canvas = love.graphics.getCanvas()
-  love.graphics.setCanvas(scene.canvas_pair)
-  love.graphics.setDepthMode("less", true)
-  love.graphics.clear()
-
-  for _, die in ipairs(scene.dice) do
-    shader:send("model", "row", die.model)
-    love.graphics.draw(die.mesh)
-  end
-
-  love.graphics.setDepthMode("always", false)
-  love.graphics.setShader(prev_shader)
-  love.graphics.setCanvas(prev_canvas)
-
-  love.graphics.draw(scene.canvas_pair[1])
 
   if scene.result == nil then
     ui.start_color(colors.yellow)
