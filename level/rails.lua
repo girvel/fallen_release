@@ -86,6 +86,10 @@ init_debug = function()
     State.player.bag.alcohol = 3
     Kernel.gui:open_menu("creator")
     Kernel.gui._mode:submit()
+
+    while true do
+      api.ability_check("acrobatics", 10)
+    end
   end)
 end
 

@@ -21,6 +21,7 @@ local rolling = {}
 --- @field canvas_pair {[1]: love.Canvas, depthstencil: love.Canvas}
 --- @field dc integer
 --- @field to_check ability|skill
+--- @field roll d.roll
 --- @field current_value integer?
 --- @field crit_type d.crit_type?
 --- @field bonuses {position: vector, text: string, font_size?: number}[]
@@ -692,6 +693,20 @@ local update_graphics = function(scene, dt)
         ui.text(scene.dc)
       end
     ui.finish_font()
+
+    ui.offset(0, 40)
+
+    ui.start_font(40)
+      for _, dice in ipairs(scene.roll.parts) do
+        if dice.sides_n == 1 then
+          if dice.comment then
+            ui.text("%+d: %s", dice.dice_n, dice.comment:utf_capitalize())
+          else
+            ui.text("%+d", dice.dice_n)
+          end
+        end
+      end
+    ui.finish_font()
   ui.finish_frame()
   ui.finish_alignment()
 
@@ -886,6 +901,7 @@ rolling.check = function(this_roll, to_check, dc)
     to_check = to_check,
     dc = dc,
     bonuses = {},
+    roll = this_roll,
   }
 
   --- @type table<d.dice, rolling.die[]>
@@ -1070,7 +1086,7 @@ rolling.check = function(this_roll, to_check, dc)
 
       local text
       if dice.comment then
-        text = ("%+d: %s"):format(dice.dice_n, dice.comment)
+        text = ("%+d: %s"):format(dice.dice_n, dice.comment:utf_capitalize())
       else
         text = ("%+d"):format(dice.dice_n)
       end
