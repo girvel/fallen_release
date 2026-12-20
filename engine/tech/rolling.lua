@@ -564,9 +564,9 @@ local add_d = function(list, prototype)
   ode.dBodySetLinearVel(body, v.x, v.y, 0)
   ode.dBodySetAngularVel(
     body,
-    Random.float(-2 * math.pi, math.pi),
-    Random.float(-2 * math.pi, math.pi),
-    Random.float(-2 * math.pi, math.pi)
+    Random.float(math.pi, 3 * math.pi),
+    Random.float(math.pi, 3 * math.pi),
+    Random.float(math.pi, 3 * math.pi)
   )
 
   local mass = ffi.new("dMass")
