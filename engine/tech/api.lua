@@ -670,24 +670,37 @@ end
 --- @param dc integer difficulty class
 --- @return boolean
 api.ability_check = function(to_check, dc)
-  local degrade = function() return State.player:ability_check(to_check, dc) end
-
-  if Kernel.gui._mode.type ~= "game" then return degrade() end
-
-  local _, is_in_main_thread = coroutine.running()
-  if is_in_main_thread then return degrade() end
-
-  local roll = State.player:get_roll(to_check)
-  if not rolling.can_handle(roll) then return degrade() end
-
-  while State.model.roll_co do coroutine.yield() end
+  local roll
+  local reason
+  local can_use_rolling = false
+  if Kernel.gui._mode.type ~= "game" then
+    reason = ("wrong gui mode (%s)"):format(Kernel.gui._mode.type)
+  elseif select(2, coroutine.running()) then
+    reason = "not in coroutine"
+  elseif State.model.roll_co then
+    reason = "another roll is happening"
+  else
+    roll = State.player:get_roll(to_check)
+    if not rolling.can_handle(roll) then
+      reason = "rolling does not support the roll "..tostring(roll)
+    else
+      can_use_rolling = true
+    end
+  end
 
   local result
-  State.model.roll_co = coroutine.create(function()
-    result = rolling.check(roll, to_check, dc)
-  end)
 
-  while result == nil do coroutine.yield() end
+  if can_use_rolling then
+    State.model.roll_co = coroutine.create(function()
+      result = rolling.check(roll, to_check, dc)
+    end)
+
+    while result == nil do coroutine.yield() end
+  else
+    Log.log("warn", 1, "Unable to use tech.rolling for an active check, %s", reason)
+    result = State.player:ability_check(to_check, dc)
+  end
+
   if result then xp.reward(State.player, xp.check) end
   return result
 end
