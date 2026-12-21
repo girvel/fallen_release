@@ -1312,6 +1312,7 @@ return {
     end,
 
     _run = function(self, ch, ps, sp)
+      State.runner:remove("_250_possessed")
       sp:lines()
       local options = sp:start_options()
       local loop = true

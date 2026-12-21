@@ -86,10 +86,6 @@ init_debug = function()
     State.player.bag.alcohol = 3
     Kernel.gui:open_menu("creator")
     Kernel.gui._mode:submit()
-
-    while true do
-      api.ability_check("acrobatics", 10)
-    end
   end)
 end
 
@@ -121,7 +117,7 @@ end
 
 init_characters = function()
   local ch = State.level.entities
-  ch.valve = ch.guard_b.inventory.offhand
+  ch.valve = assert(ch.guard_b.inventory.offhand)   --- @diagnostic disable-line
 end
 
 local skip_intro = function(self)
@@ -273,20 +269,20 @@ end
 methods.start_lunch = function(self)
   self.lunch_started = true
 
-  local ch = State.level.entities
+  local es = State.level.entities
   local ps = State.level.positions
 
-  item.set_cue(ch.soup_cauldron, "highlight", true)
-  if State:exists(ch.cook) then
-    level.unsafe_move(ch.cook, ps.cook_chilling)
+  item.set_cue(es.soup_cauldron, "highlight", true)
+  if State:exists(es.cook) then
+    level.unsafe_move(es.cook, ps.cook_chilling)
   end
 
-  self.did_dreamers_kill_possessed = ch.possessed and ch.possessed.hp > 0
+  self.did_dreamers_kill_possessed = es.possessed and es.possessed.hp > 0
   if self.did_dreamers_kill_possessed then
-    health.damage(ch.possessed, 1000)
+    health.damage(es.possessed, 1000)
   end
 
-  local possessed_position = ch.possessed and ch.possessed.position
+  local possessed_position = es.possessed and es.possessed.position
   if not possessed_position
     or api.distance(possessed_position, ps.possessed_spawn) > 10
   then
@@ -309,7 +305,7 @@ methods.start_lunch = function(self)
 
     local killer = solids.dreamer({faction = "canteen_killers"})
     killer:rotate((possessed_position - p):normalized2())
-    ch["canteen_killer_"..killer_counter] = State:add_at(killer, p, "solids")
+    es["canteen_killer_"..killer_counter] = State:add_at(killer, p, "solids")
 
     if killer_counter == 3 then break end
     ::continue::
@@ -332,13 +328,13 @@ methods.start_lunch = function(self)
       dreamer.discord_portrait = "half_elf"
       interactive.mix_in(dreamer)
       State:add_at(dreamer, p, "solids")
-      ch.canteen_dreamer_flask = dreamer
+      es.canteen_dreamer_flask = dreamer
       break
     end
   end
 
   if self.flask_noticed then
-    item.set_cue(ch.canteen_dreamer_flask, "highlight", true)
+    item.set_cue(es.canteen_dreamer_flask, "highlight", true)
   end
 
   State:add_at(on_solids.food(), ps.canteen_food_spawn_1, "on_solids")
