@@ -64,21 +64,23 @@ local context
 --- @field font_size integer
 --- @field is_linear boolean
 --- @field line_last_h integer
---- @field styles ui_styles
+--- @field styles ui.styles
 --- @field color vector
 --- @field canvas love.Canvas
 --- @field scroll_id any
 --- @field shader love.Shader
 
---- @class ui_styles
+--- @class ui.styles
 --- @field link_color vector
 --- @field punctuation_color vector
 --- @field text_strikethrough boolean
+--- @field scroll_indicator? string
 
---- @class ui_styles_optional
+--- @class ui.styles_optional
 --- @field link_color? vector
 --- @field punctuation_color? vector
 --- @field text_strikethrough? boolean
+--- @field scroll_indicator? string
 
 --- @class ui_frame
 --- @field x integer
@@ -306,6 +308,7 @@ ui.start = function()
       link_color = colors.blue_high,
       punctuation_color = colors.dark_red,
       text_strikethrough = false,
+      scroll_indicator = "engine/assets/gui/scroll_indicator.png",
     },
     color = V(love.graphics.getColor()),
     canvas = love.graphics.getCanvas(),
@@ -471,30 +474,32 @@ ui.finish_frame = function(push_y)
       0, max_y - prev_frame.y - state.scrolls[scroll_id] - prev_frame.h
     )
 
-    if state.scrolls[scroll_id] < 0 then
-      ui.stack_push("cursor_x", 0)
-      ui.stack_push("cursor_y", 0)
-      ui.start_frame(
-        prev_frame.x, prev_frame.y,
-        prev_frame.w, SCROLL_INDICATOR_H
-      )
-        ui.tile("engine/assets/gui/scroll_indicator.png")
-      ui.finish_frame()
-      ui.stack_pop("cursor_x")
-      ui.stack_pop("cursor_y")
-    end
+    if context.styles.scroll_indicator then
+      if state.scrolls[scroll_id] < 0 then
+        ui.stack_push("cursor_x", 0)
+        ui.stack_push("cursor_y", 0)
+        ui.start_frame(
+          prev_frame.x, prev_frame.y,
+          prev_frame.w, SCROLL_INDICATOR_H
+        )
+          ui.tile(context.styles.scroll_indicator)
+        ui.finish_frame()
+        ui.stack_pop("cursor_x")
+        ui.stack_pop("cursor_y")
+      end
 
-    if max_y > prev_frame.y + prev_frame.h then
-      ui.stack_push("cursor_x", 0)
-      ui.stack_push("cursor_y", 0)
-      ui.start_frame(
-        prev_frame.x, prev_frame.y + prev_frame.h - 2 * ui.SCALE,
-        prev_frame.w, SCROLL_INDICATOR_H
-      )
-        ui.tile("engine/assets/gui/scroll_indicator.png")
-      ui.finish_frame()
-      ui.stack_pop("cursor_x")
-      ui.stack_pop("cursor_y")
+      if max_y > prev_frame.y + prev_frame.h then
+        ui.stack_push("cursor_x", 0)
+        ui.stack_push("cursor_y", 0)
+        ui.start_frame(
+          prev_frame.x, prev_frame.y + prev_frame.h - 2 * ui.SCALE,
+          prev_frame.w, SCROLL_INDICATOR_H
+        )
+          ui.tile(context.styles.scroll_indicator)
+        ui.finish_frame()
+        ui.stack_pop("cursor_x")
+        ui.stack_pop("cursor_y")
+      end
     end
   end
 
@@ -570,7 +575,7 @@ ui.finish_line = function()
   end
 end
 
---- @param styles ui_styles_optional
+--- @param styles ui.styles_optional
 ui.start_styles = function(styles)
   ui.stack_push("styles", Table.extend({}, context.styles, styles))
 end

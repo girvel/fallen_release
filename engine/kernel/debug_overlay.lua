@@ -36,6 +36,8 @@ end
 
 local draw_points, report_fps, report_ai, report_scenes, report_rails, report_shadows, report_codename
 
+local scroll_id = {}
+
 methods.draw = function(self, dt)
   self._show_points = self._show_points ~= ui.keyboard("f1")
   self._show_fps = self._show_fps ~= ui.keyboard("f2")
@@ -58,13 +60,15 @@ methods.draw = function(self, dt)
     self._show_codename = false
   end
 
-  if State and self._show_points then draw_points(self.points) end
-  if self._show_fps then report_fps() end
-  if State and self._show_ai then report_ai() end
-  if State and self._show_scenes then report_scenes() end
-  if State and self._show_rails then report_rails() end
-  if self._show_shadows then report_shadows() end
-  if self._show_codename then report_codename() end
+  ui.start_frame(nil, nil, 300, nil, scroll_id)
+    if State and self._show_points then draw_points(self.points) end
+    if self._show_fps then report_fps() end
+    if State and self._show_ai then report_ai() end
+    if State and self._show_scenes then report_scenes() end
+    if State and self._show_rails then report_rails() end
+    if self._show_shadows then report_shadows() end
+    if self._show_codename then report_codename() end
+  ui.finish_frame()
 end
 
 draw_points = function(points)
@@ -170,49 +174,6 @@ report_rails = function()
   end
 end
 
---- @param code string
-local command = function(code)
-  local f1, err1 = loadstring("return " .. code, code)
-  if f1 then
-    local ok, result = pcall(f1)
-    if ok then
-      Log.info("Shell: %s\n  %s", code, Inspect(result))
-    else
-      Log.warn("Shell expression runtime error: %s", result)
-    end
-    return
-  end
-
-  local f2, err2 = loadstring(code, code)
-  if f2 then
-    local ok, msg = pcall(f2)
-    if ok then
-      Log.info("Shell: %s", code)
-    else
-      Log.warn("Shell statement runtime error: %s", msg)
-    end
-    return
-  end
-
-  Log.warn("Invalid shell command\n  statement error:\n%s\n  expression error:\n%s", err1, err2)
-end
-
-local input = {value = ""}
-
-report_console = function()
-  if ui.keyboard("return") then
-    command(input.value)
-    input.value = ""
-  end
-
-  ui.br()
-  ui.text("[F6] Console:")
-  ui.start_line()
-    ui.selector()
-    ui.field(input, "value")
-  ui.finish_line()
-end
-
 report_shadows = function()
   local pixels = ffi.cast("Color*", State.shadow._data.image_data:getFFIPointer())
   local w = State.shadow._data.image_data:getWidth()
@@ -229,7 +190,7 @@ end
 report_codename = function()
   local x, y = State.camera:screen_to_game(love.mouse.getPosition())
   local e = State.grids.solids:slow_get(V(x, y))
-  ui.text(e and Name.code(e) or "<no entity>")
+  ui.text("\n[F9] : %s", e and Name.code(e) or "<no entity>")
 end
 
 --- @class overlay_point
