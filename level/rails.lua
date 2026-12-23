@@ -1,3 +1,4 @@
+local mind_control = require("level.logic.mind_control")
 local spells = require("engine.mech.spells")
 local class = require("engine.mech.class")
 local on_solids = require("level.palette.on_solids")
@@ -86,6 +87,12 @@ init_debug = function()
     State.player.bag.alcohol = 3
     Kernel.gui:open_menu("creator")
     Kernel.gui._mode:submit()
+
+    -- api.lock(State.player)
+    -- State.camera:immediate_center()
+    -- async.sleep(1)
+
+    -- State:add(mind_control.new())
   end)
 end
 

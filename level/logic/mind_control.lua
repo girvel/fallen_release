@@ -8,6 +8,7 @@ local mind_control = {}
 --- @field _canvases [love.Canvas, love.Canvas]
 --- @field _shader love.Shader
 --- @field _t number
+--- @field _fps_t number
 local methods = {}
 mind_control.mt = {__index = methods}
 
@@ -19,16 +20,19 @@ local this_sprite = {
   --- @param entity mind_control
   render = function(self, entity, dt)
     entity._t = entity._t + dt
+    entity._fps_t = entity._fps_t + dt
     local FPS = 10
-    if entity._t >= 1/FPS then
-      entity._t = entity._t - 1/FPS
+    if entity._fps_t >= 1/FPS then
+      entity._fps_t = entity._fps_t - 1/FPS
 
       local prev_shader = love.graphics.getShader()
       local prev_canvas = love.graphics.getCanvas()
       love.graphics.setCanvas(entity._canvases[1])
       love.graphics.setShader(entity._shader)
+      entity._shader:send("t", entity._t)
         love.graphics.clear()
         love.graphics.draw(entity._canvases[2])
+        -- NEXT draw son mary bottom & top, player in a way that does not affect the smoke
       love.graphics.setShader(prev_shader)
       love.graphics.setCanvas(prev_canvas)
 
@@ -66,6 +70,7 @@ mind_control.new = function()
       nil  --- @diagnostic disable-line:param-type-mismatch
     ),
     _t = 0,
+    _fps_t = 0,
   }
 
   e._shader:send("palette", unpack(palette))

@@ -6,6 +6,7 @@ vec2 left = -right;
 vec2 up = -down;
 
 uniform vec4 palette[%s];
+uniform float t;
 
 vec4 apply_palette(vec4 it)
 {
@@ -29,17 +30,22 @@ vec4 apply_palette(vec4 it)
 
 vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords)
 {
-    if (texture_coords.y > 1 - SCALE / love_ScreenSize.y
-        || texture_coords.y < SCALE / love_ScreenSize.y
-        || texture_coords.x > 1 - SCALE / love_ScreenSize.x
-        || texture_coords.x < SCALE / love_ScreenSize.x) {
-        return vec4(0, 0, 0, 1);
+    vec2 coords = vec2(texture_coords.x, texture_coords.y / love_ScreenSize.x * love_ScreenSize.y);
+    if (distance(vec2(.5, .5), coords) < t / 5) {
+        if (texture_coords.y > 1 - SCALE / love_ScreenSize.y
+            || texture_coords.y < SCALE / love_ScreenSize.y
+            || texture_coords.x > 1 - SCALE / love_ScreenSize.x
+            || texture_coords.x < SCALE / love_ScreenSize.x) {
+            return vec4(0, 0, 0, 1);
+        }
+
+        return apply_palette(vec4((
+            + Texel(tex, texture_coords + up)
+            + Texel(tex, texture_coords + left)
+            + Texel(tex, texture_coords + right)
+            + 2 * Texel(tex, texture_coords + down)
+        ).rgb / 5, 1.));
     }
 
-    return apply_palette(vec4((
-        + Texel(tex, texture_coords + up)
-        + Texel(tex, texture_coords + left)
-        + Texel(tex, texture_coords + right)
-        + 2 * Texel(tex, texture_coords + down)
-    ).rgb / 5, 1.));
+    return Texel(tex, texture_coords);
 }
